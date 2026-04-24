@@ -289,7 +289,7 @@ class FetchPendingNotificationWorkerTest : RobolectricTest() {
     }
 
     private fun TestScope.createWorker(
-        input: String,
+        input: String?,
         networkMonitor: FakeNetworkMonitor = FakeNetworkMonitor(),
         eventResolver: FakeNotifiableEventResolver = FakeNotifiableEventResolver(resolveEventsResult = { _, _ -> Result.success(emptyMap()) }),
         syncOnNotifiableEvent: SyncOnNotifiableEvent = SyncOnNotifiableEvent {},
@@ -300,7 +300,9 @@ class FetchPendingNotificationWorkerTest : RobolectricTest() {
         pushHandlingWakeLock: FakeFetchPushForegroundServiceManager = FakeFetchPushForegroundServiceManager(),
         buildVersionSdkIntProvider: FakeBuildVersionSdkIntProvider = FakeBuildVersionSdkIntProvider(33),
     ) = FetchPendingNotificationsWorker(
-        params = createWorkerParams(workDataOf("session_id" to input)),
+        params = createWorkerParams(
+            input?.let { workDataOf("session_id" to it) } ?: Data.EMPTY,
+        ),
         context = InstrumentationRegistry.getInstrumentation().context,
         networkMonitor = networkMonitor,
         eventResolver = eventResolver,
