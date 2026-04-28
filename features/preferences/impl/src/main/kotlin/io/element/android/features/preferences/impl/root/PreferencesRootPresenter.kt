@@ -171,6 +171,7 @@ class PreferencesRootPresenter(
             showLabsItem = showLabsItem,
             showLocationSettings = isLocationServiceAvailable,
             snackbarMessage = snackbarMessage,
+            showWatchCompanionSettings = true,
             eventSink = ::handleEvent,
         )
     }
