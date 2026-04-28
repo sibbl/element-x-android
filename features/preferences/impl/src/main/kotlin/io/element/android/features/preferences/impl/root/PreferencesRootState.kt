@@ -36,6 +36,7 @@ data class PreferencesRootState(
     val showLabsItem: Boolean,
     val showLocationSettings: Boolean,
     val snackbarMessage: SnackbarMessage?,
+    val showWatchCompanionSettings: Boolean = false,
     val eventSink: (PreferencesRootEvent) -> Unit,
 )
 
