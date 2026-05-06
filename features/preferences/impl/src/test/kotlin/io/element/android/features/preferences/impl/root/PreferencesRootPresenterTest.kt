@@ -10,8 +10,12 @@
 
 package io.element.android.features.preferences.impl.root
 
+import android.content.ComponentName
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
+import io.element.android.appconfig.WearCompanionConfig
 import io.element.android.compound.theme.Theme
 import io.element.android.features.location.api.LocationService
 import io.element.android.features.location.test.FakeLocationService
@@ -54,7 +58,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
+@RunWith(RobolectricTestRunner::class)
 class PreferencesRootPresenterTest {
     @get:Rule
     val warmUpRule = WarmUpRule()
@@ -377,12 +385,45 @@ class PreferencesRootPresenterTest {
         }
     }
 
+    @Test
+    fun `present - watch companion settings are hidden when settings activity is missing`() = runTest {
+        createPreferencesRootPresenter(
+            matrixClient = FakeMatrixClient(
+                canDeactivateAccountResult = { true },
+            ),
+        ).test {
+            val state = awaitFirstItem()
+            assertThat(state.showWatchCompanionSettings).isFalse()
+        }
+    }
+
+    @Test
+    fun `present - watch companion settings are shown when settings activity is packaged`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val component = ComponentName(context.packageName, WearCompanionConfig.SETTINGS_ACTIVITY_CLASS_NAME)
+        shadowOf(context.packageManager).addActivityIfNotPresent(component)
+        try {
+            createPreferencesRootPresenter(
+                context = context,
+                matrixClient = FakeMatrixClient(
+                    canDeactivateAccountResult = { true },
+                ),
+            ).test {
+                val state = awaitFirstItem()
+                assertThat(state.showWatchCompanionSettings).isTrue()
+            }
+        } finally {
+            shadowOf(context.packageManager).removeActivity(component)
+        }
+    }
+
     private suspend fun <T> ReceiveTurbine<T>.awaitFirstItem(): T {
         skipItems(1)
         return awaitItem()
     }
 
     private fun CoroutineScope.createPreferencesRootPresenter(
+        context: Context = ApplicationProvider.getApplicationContext(),
         matrixClient: FakeMatrixClient = FakeMatrixClient(),
         showDeveloperSettingsProvider: ShowDeveloperSettingsProvider = ShowDeveloperSettingsProvider(aBuildMeta(BuildType.DEBUG)),
         featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
@@ -391,6 +432,7 @@ class PreferencesRootPresenterTest {
         locationService: LocationService = FakeLocationService(isServiceAvailable = true),
         matrixClientProvider: MatrixClientProvider = FakeMatrixClientProvider(),
     ) = PreferencesRootPresenter(
+        context = context,
         matrixClient = matrixClient,
         analyticsService = FakeAnalyticsService(),
         versionFormatter = FakeVersionFormatter(),
