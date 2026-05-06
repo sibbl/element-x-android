@@ -8,6 +8,7 @@
 
 package io.element.android.features.preferences.impl.root
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,6 +18,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import dev.zacsweers.metro.Inject
+import io.element.android.appconfig.hasWearCompanionSettingsActivity
 import io.element.android.compound.theme.Theme
 import io.element.android.compound.theme.mapToTheme
 import io.element.android.features.location.api.LocationService
@@ -26,6 +28,7 @@ import io.element.android.features.preferences.impl.utils.ShowDeveloperSettingsP
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.designsystem.utils.snackbar.collectSnackbarMessageAsState
+import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -55,6 +58,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 @Inject
 class PreferencesRootPresenter(
+    @ApplicationContext private val context: Context,
     private val matrixClient: MatrixClient,
     private val analyticsService: AnalyticsService,
     private val versionFormatter: VersionFormatter,
@@ -137,6 +141,7 @@ class PreferencesRootPresenter(
         val hasAnalyticsProviders = remember { analyticsService.getAvailableAnalyticsProviders().isNotEmpty() }
 
         val showLabsItem = remember { featureFlagService.getAvailableFeatures(isInLabs = true).isNotEmpty() }
+        val showWatchCompanionSettings = remember { context.hasWearCompanionSettingsActivity() }
 
         val showDeveloperSettings by showDeveloperSettingsProvider.showDeveloperSettings.collectAsState()
 
@@ -177,7 +182,7 @@ class PreferencesRootPresenter(
             showLabsItem = showLabsItem,
             showLocationSettings = isLocationServiceAvailable,
             snackbarMessage = snackbarMessage,
-            showWatchCompanionSettings = true,
+            showWatchCompanionSettings = showWatchCompanionSettings,
             eventSink = ::handleEvent,
         )
     }
