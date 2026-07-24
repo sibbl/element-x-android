@@ -188,12 +188,16 @@ class DefaultNotificationCreator(
             )
         }
         val containsMissedCall = events.any { it.type == EventType.RTC_NOTIFICATION }
+        // Thread replies belong to the room conversation. Route them through the room's
+        // alerting channel even when the homeserver marks the individual thread event quiet;
+        // otherwise Android creates a separate silent conversation category for the thread.
+        val shouldAlertAsRoomConversation = roomInfo.shouldBing || threadId != null
         val channelId = if (containsMissedCall) {
             notificationChannels.getChannelForIncomingCall(false)
         } else {
             notificationChannels.getChannelIdForMessage(
                 sessionId = roomInfo.sessionId,
-                noisy = roomInfo.shouldBing,
+                noisy = shouldAlertAsRoomConversation,
             )
         }
         // A category allows groups of notifications to be ranked and filtered – per user or system settings.
@@ -205,8 +209,9 @@ class DefaultNotificationCreator(
         } else {
             NotificationCompat.CATEGORY_MESSAGE
         }
-        val builder = if (existingNotification != null) {
-            NotificationCompat.Builder(context, existingNotification)
+        val canReuseExistingNotification = existingNotification?.channelId == channelId
+        val builder = if (canReuseExistingNotification) {
+            NotificationCompat.Builder(context, checkNotNull(existingNotification))
                 // Clear existing actions
                 .clearActions()
         } else {
@@ -247,7 +252,8 @@ class DefaultNotificationCreator(
             // The system does not render the subText of conversation notifications, so when the account
             // information has to be displayed, the notification is not rendered as a conversation.
             .setShortcutId(
-                if (threadId == null && !roomInfo.showSessionId) {
+                // Threads share the room shortcut; account labels still take precedence.
+                if (!roomInfo.showSessionId) {
                     createShortcutId(roomInfo.sessionId, roomInfo.roomId)
                 } else {
                     null
@@ -290,7 +296,7 @@ class DefaultNotificationCreator(
                 // Sets priority for 25 and below. For 26 and above, 'priority' is deprecated for
                 // 'importance' which is set in the NotificationChannel. The integers representing
                 // 'priority' are different from 'importance', so make sure you don't mix them.
-                if (roomInfo.shouldBing) {
+                if (shouldAlertAsRoomConversation) {
                     priority = NotificationCompat.PRIORITY_DEFAULT
                     setLights(notificationAccountParams.color, 500, 500)
                 } else {
