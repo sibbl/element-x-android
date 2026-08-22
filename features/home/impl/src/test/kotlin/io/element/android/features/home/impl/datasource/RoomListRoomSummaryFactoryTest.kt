@@ -94,5 +94,4 @@ class RoomListRoomSummaryFactoryTest {
 
         assertThat(result.avatarData.url).isEqualTo(roomAvatarUrl)
     }
-
 }

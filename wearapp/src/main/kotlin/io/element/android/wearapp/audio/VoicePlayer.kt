@@ -13,7 +13,6 @@ import android.net.Uri
 
 /** Minimal playback wrapper for voice messages streamed from the phone. */
 class VoicePlayer(private val context: Context) {
-
     private var player: MediaPlayer? = null
 
     fun play(uri: Uri, onCompletion: () -> Unit = {}) {

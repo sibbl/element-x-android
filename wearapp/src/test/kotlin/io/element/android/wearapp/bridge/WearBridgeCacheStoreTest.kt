@@ -22,7 +22,6 @@ import kotlin.io.path.createTempDirectory
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WearBridgeCacheStoreTest {
-
     @Test
     fun `persisted envelopes restore with timeline and avatar data`() = runTest {
         val rootDir = tempDir()

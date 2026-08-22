@@ -8,7 +8,6 @@
 package io.element.android.wearapp.ui.room
 
 import android.graphics.Typeface
-import android.text.Spanned
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
@@ -40,9 +39,9 @@ private val COLLAPSIBLE_INLINE_WHITESPACE = Regex("[\\t\\x0B\\f ]+")
 private val EXCESSIVE_BLANK_LINES = Regex("\\n{3,}")
 
 internal data class RoomTimelineState(
-    val summary: WatchRoomSummary? = null,
-    val items: List<WatchTimelineItem> = emptyList(),
-    val hasReceivedDelta: Boolean = false,
+    val summary: WatchRoomSummary?,
+    val items: List<WatchTimelineItem>,
+    val hasReceivedDelta: Boolean,
 )
 
 @Composable

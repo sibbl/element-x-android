@@ -16,7 +16,6 @@ import io.element.android.watchbridge.contract.WatchSyncEnvelope
  * Play Services.
  */
 class WatchTransportRecorder {
-
     val published: MutableList<Pair<String, WatchSyncEnvelope>> = mutableListOf()
     val messaged: MutableList<Pair<String, WatchSyncEnvelope>> = mutableListOf()
     val deleted: MutableList<String> = mutableListOf()

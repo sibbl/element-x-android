@@ -13,8 +13,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import dev.zacsweers.metro.Inject
-import io.element.android.appconfig.createOpenOnWearActivityIntent
 import io.element.android.appconfig.WearCompanionConfig
+import io.element.android.appconfig.createOpenOnWearActivityIntent
 import io.element.android.libraries.androidutils.uri.createIgnoredUri
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.core.EventId

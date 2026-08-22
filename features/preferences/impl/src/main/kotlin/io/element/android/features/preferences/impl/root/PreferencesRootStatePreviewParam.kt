@@ -103,6 +103,7 @@ fun aPreferencesRootState(
     showLocationSettings: Boolean = true,
     userStatusState: UserStatusState? = aUserStatusState(),
     snackbarMessage: SnackbarMessage? = null,
+    showWatchCompanionSettings: Boolean = false,
     eventSink: (PreferencesRootEvent) -> Unit = {},
 ) = PreferencesRootState(
     myUser = myUser,
@@ -120,5 +121,6 @@ fun aPreferencesRootState(
     showLocationSettings = showLocationSettings,
     userStatusState = userStatusState,
     snackbarMessage = snackbarMessage,
+    showWatchCompanionSettings = showWatchCompanionSettings,
     eventSink = eventSink,
 )

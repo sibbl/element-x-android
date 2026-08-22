@@ -372,7 +372,9 @@ class DefaultBaseRoomGroupMessageCreatorTest : RobolectricTest() {
 
 fun createRoomGroupMessageCreator(
     sdkIntProvider: BuildVersionSdkIntProvider = FakeBuildVersionSdkIntProvider(Build.VERSION_CODES.O),
-    enterpriseService: EnterpriseService = FakeEnterpriseService(),
+    enterpriseService: EnterpriseService = FakeEnterpriseService(
+        getNoisyNotificationChannelIdResult = { null },
+    ),
     roomSharedWithOtherAccountChecker: RoomSharedWithOtherAccountChecker = FakeRoomSharedWithOtherAccountChecker(),
     notificationConversationService: FakeNotificationConversationService = FakeNotificationConversationService(),
 ): RoomGroupMessageCreator {

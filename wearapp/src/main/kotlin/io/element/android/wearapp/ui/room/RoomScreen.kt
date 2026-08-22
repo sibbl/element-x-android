@@ -62,7 +62,7 @@ fun RoomScreen(
         ?: ""
 
     RoomView(
-        state = RoomViewState(
+        state = aRoomViewState(
             timelineKey = roomId,
             displayName = displayName,
             items = roomState.items,

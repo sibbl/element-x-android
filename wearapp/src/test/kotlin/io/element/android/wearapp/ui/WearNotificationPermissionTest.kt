@@ -20,7 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [33])
 class WearNotificationPermissionTest {
-
     @Test
     fun `android 13 without permission requires runtime request`() {
         val state = resolveWearNotificationPermissionState(

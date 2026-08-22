@@ -30,7 +30,7 @@ import io.element.android.wearapp.ui.WearMainActivity
 import io.element.android.wearapp.ui.common.watchCommandErrorMessage
 import io.element.android.wearapp.ui.favorites.SavedScalingListPosition
 import io.element.android.wearapp.ui.room.RoomView
-import io.element.android.wearapp.ui.room.RoomViewState
+import io.element.android.wearapp.ui.room.aRoomViewState
 import io.element.android.wearapp.ui.room.displayText
 import io.element.android.wearapp.ui.room.hasTextForTts
 import io.element.android.wearapp.ui.voice.VoiceRecorderActivity
@@ -106,7 +106,7 @@ fun ThreadScreen(
     }
 
     RoomView(
-        state = RoomViewState(
+        state = aRoomViewState(
             timelineKey = "$roomId/$threadRootEventId",
             displayName = header,
             items = timelineItems,

@@ -10,8 +10,8 @@ package io.element.android.libraries.push.test.notifications.conversations
 
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
-import io.element.android.libraries.push.api.notifications.conversations.NotificationConversationShortcutRoom
 import io.element.android.libraries.push.api.notifications.conversations.NotificationConversationService
+import io.element.android.libraries.push.api.notifications.conversations.NotificationConversationShortcutRoom
 
 class FakeNotificationConversationService : NotificationConversationService {
     val onSendMessageCalls = mutableListOf<OnSendMessageCall>()
