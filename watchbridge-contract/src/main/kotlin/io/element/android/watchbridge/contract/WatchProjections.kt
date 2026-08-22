@@ -7,7 +7,6 @@
 
 package io.element.android.watchbridge.contract
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** Kind of a room surfaced to the watch. */

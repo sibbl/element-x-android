@@ -52,8 +52,8 @@ import io.element.android.libraries.matrix.api.timeline.item.event.MessageTypeWi
 import io.element.android.libraries.matrix.api.timeline.item.event.NoticeMessageType
 import io.element.android.libraries.matrix.api.timeline.item.event.OtherMessageType
 import io.element.android.libraries.matrix.api.timeline.item.event.PollContent
-import io.element.android.libraries.matrix.api.timeline.item.event.ProfileDetails
 import io.element.android.libraries.matrix.api.timeline.item.event.ProfileChangeContent
+import io.element.android.libraries.matrix.api.timeline.item.event.ProfileDetails
 import io.element.android.libraries.matrix.api.timeline.item.event.RedactedContent
 import io.element.android.libraries.matrix.api.timeline.item.event.RoomMembershipContent
 import io.element.android.libraries.matrix.api.timeline.item.event.StateContent
@@ -77,8 +77,8 @@ import io.element.android.watchbridge.contract.WatchFavoriteRoom
 import io.element.android.watchbridge.contract.WatchMediaPreview
 import io.element.android.watchbridge.contract.WatchPlaybackDescriptor
 import io.element.android.watchbridge.contract.WatchProtocol
-import io.element.android.watchbridge.contract.WatchReactionSummary
 import io.element.android.watchbridge.contract.WatchReactionSender
+import io.element.android.watchbridge.contract.WatchReactionSummary
 import io.element.android.watchbridge.contract.WatchRoomKind
 import io.element.android.watchbridge.contract.WatchRoomSummary
 import io.element.android.watchbridge.contract.WatchSync
@@ -166,13 +166,13 @@ object ElementXWatchBridgeRuntime {
     private val mutex = Mutex()
     private var activeBridge: ActiveBridge? = null
     private var hasClearedForMissingSession = false
-    private var _settingsStore: WatchCompanionSettingsStore? = null
+    private var cachedSettingsStore: WatchCompanionSettingsStore? = null
 
     /** Lazily initialized settings store. Safe to access from any thread. */
     fun settingsStore(context: Context): WatchCompanionSettingsStore {
-        _settingsStore?.let { return it }
+        cachedSettingsStore?.let { return it }
         return synchronized(this) {
-            _settingsStore ?: WatchCompanionSettingsStore(context.applicationContext).also { _settingsStore = it }
+            cachedSettingsStore ?: WatchCompanionSettingsStore(context.applicationContext).also { cachedSettingsStore = it }
         }
     }
 
@@ -609,7 +609,7 @@ private class MatrixRoomListWatchPort(
 
     override suspend fun sendReaction(roomId: String, eventId: String, reactionKey: String): Result<Unit> {
         val room = joinedRoom(roomId) ?: return Result.failure(NoSuchElementException("room not found"))
-        return room.liveTimeline.toggleReaction(reactionKey, EventId(eventId).toEventOrTransactionId()).map { Unit }
+        return room.liveTimeline.toggleReaction(reactionKey, EventId(eventId).toEventOrTransactionId()).map { }
     }
 
     override suspend fun sendVoiceMessage(draft: WatchVoiceDraft, audioBytes: ByteArray): Result<String> {

@@ -19,7 +19,6 @@ import kotlin.math.min
 
 /** Lightweight Text-to-Speech wrapper used from the Room screen "read aloud" action. */
 class WearTextToSpeech(context: Context) {
-
     enum class PlaybackState {
         IDLE,
         LOADING,

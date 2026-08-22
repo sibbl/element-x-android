@@ -57,7 +57,7 @@ class RoomViewTest {
                     }
                     composable("room") {
                         RoomView(
-                            state = RoomViewState(
+                            state = aRoomViewState(
                                 timelineKey = "!room:server",
                                 displayName = "Project room",
                                 items = emptyList(),
@@ -109,7 +109,7 @@ class RoomViewTest {
         rule.setContent {
             WearAppTheme {
                 RoomView(
-                    state = RoomViewState(
+                    state = aRoomViewState(
                         timelineKey = "!room:server",
                         displayName = "Project room",
                         items = listOf(pinnedItem),
@@ -156,7 +156,7 @@ class RoomViewTest {
             listState = rememberScalingLazyListState()
             WearAppTheme {
                 RoomView(
-                    state = RoomViewState(
+                    state = aRoomViewState(
                         timelineKey = "!room:server",
                         displayName = "Latest room",
                         items = items,
@@ -205,7 +205,7 @@ class RoomViewTest {
             listState = rememberScalingLazyListState()
             WearAppTheme {
                 RoomView(
-                    state = RoomViewState(
+                    state = aRoomViewState(
                         timelineKey = "!room:server",
                         displayName = "Latest room",
                         items = items,
@@ -250,7 +250,7 @@ class RoomViewTest {
             listState = rememberScalingLazyListState()
             WearAppTheme {
                 RoomView(
-                    state = RoomViewState(
+                    state = aRoomViewState(
                         timelineKey = "!room:server",
                         displayName = "Latest room",
                         items = items,
@@ -282,7 +282,7 @@ class RoomViewTest {
     fun `delayed initial timeline keeps the conversation at the latest item`() {
         lateinit var listState: ScalingLazyListState
         val state = mutableStateOf(
-            RoomViewState(
+            aRoomViewState(
                 timelineKey = "!room:server",
                 displayName = "Delayed room",
                 items = emptyList(),
@@ -343,7 +343,7 @@ class RoomViewTest {
             WearAppTheme {
                 initialListState = rememberScalingLazyListState()
                 RoomView(
-                    state = RoomViewState(
+                    state = aRoomViewState(
                         timelineKey = "!room:server",
                         displayName = "Latest room",
                         items = items,
@@ -399,7 +399,7 @@ class RoomViewTest {
             )
         }
         val state = mutableStateOf(
-            RoomViewState(
+            aRoomViewState(
                 timelineKey = "!room:server",
                 displayName = "Latest room",
                 items = initialItems,

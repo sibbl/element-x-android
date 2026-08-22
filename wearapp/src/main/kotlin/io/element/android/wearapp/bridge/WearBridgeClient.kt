@@ -199,7 +199,6 @@ private fun WatchMessageNotification.notificationSenderId(): String {
  * [onMessageReceived].
  */
 class WearBridgeClient(private val context: Context) {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val cacheStore = WearBridgeCacheStore(context)
     private val localNotificationManager = WearLocalNotificationManager(context)
@@ -237,46 +236,57 @@ class WearBridgeClient(private val context: Context) {
     private val pendingMediaPreviewRequests = ConcurrentHashMap.newKeySet<String>()
 
     /** In-memory cache of last-known timeline items per room. Survives navigation. */
-    private val _timelineCache = mutableMapOf<String, CachedTimeline>()
+    private val timelineCache = mutableMapOf<String, CachedTimeline>()
+
     /** In-memory cache of last-known thread items per room/root pair. */
-    private val _threadCache = mutableMapOf<String, CachedThreadTimeline>()
+    private val threadCache = mutableMapOf<String, CachedThreadTimeline>()
+
     /** In-memory cache of last-known room summary per room. */
-    private val _summaryCache = mutableMapOf<String, io.element.android.watchbridge.contract.WatchRoomSummary>()
+    private val summaryCache = mutableMapOf<String, io.element.android.watchbridge.contract.WatchRoomSummary>()
+
     /** Room subscriptions already requested during this app process. */
     private val activeRoomSubscriptions = ConcurrentHashMap.newKeySet<String>()
+
     /** Thread subscriptions already requested during this app process. */
     private val activeThreadSubscriptions = ConcurrentHashMap.newKeySet<String>()
+
     /** Latest pending cache envelope per logical cache key so bursts are coalesced. */
     private val pendingCachePersists = ConcurrentHashMap<String, WatchSyncEnvelope>()
+
     /** Outstanding debounce jobs for disk cache writes. */
     private val pendingCachePersistJobs = ConcurrentHashMap<String, Job>()
+
     /** Lightweight disk cache restore job. Notifications wait for this so vibration settings survive process death. */
     private var notificationDiskPrimeJob: Job? = null
+
     /** Full disk restore is deferred until the interactive UI opens. */
     private var fullDiskPrimeJob: Job? = null
     private var hasPrimedFullDiskCache = false
+
     /** Debounced tile refresh request to avoid hammering Wear tiles during sync bursts. */
     private var pendingTileRefreshJob: Job? = null
+
     /** Avoid registering listeners repeatedly if app/service startup paths re-enter [start]. */
     private var started = false
+
     /** Data Layer scans are deferred to foreground UI so notification wakes stay cheap. */
     private var hasPrimedDataLayer = false
     private var pendingDataLayerPrimeJob: Job? = null
 
     fun getCachedTimeline(roomId: String): List<io.element.android.watchbridge.contract.WatchTimelineItem> =
-        _timelineCache[roomId]?.items.orEmpty()
+        timelineCache[roomId]?.items.orEmpty()
 
     fun hasCachedTimelineSnapshot(roomId: String): Boolean =
-        _timelineCache[roomId]?.hasSnapshot == true
+        timelineCache[roomId]?.hasSnapshot == true
 
     fun getCachedSummary(roomId: String): io.element.android.watchbridge.contract.WatchRoomSummary? =
-        _summaryCache[roomId]
+        summaryCache[roomId]
 
     fun getCachedThread(
         roomId: String,
         threadRootEventId: String,
     ): List<io.element.android.watchbridge.contract.WatchThreadItem> =
-        _threadCache[threadCacheKey(roomId, threadRootEventId)]?.items.orEmpty()
+        threadCache[threadCacheKey(roomId, threadRootEventId)]?.items.orEmpty()
 
     fun getCachedMediaPreview(roomId: String, eventId: String): ByteArray? =
         _mediaPreviewImages.value[mediaPreviewCacheKey(roomId, eventId)]
@@ -337,18 +347,18 @@ class WearBridgeClient(private val context: Context) {
     }
 
     fun hasCachedThreadSnapshot(roomId: String, threadRootEventId: String): Boolean =
-        _threadCache[threadCacheKey(roomId, threadRootEventId)]?.hasSnapshot == true
+        threadCache[threadCacheKey(roomId, threadRootEventId)]?.hasSnapshot == true
 
     fun cacheTimeline(
         roomId: String,
         items: List<io.element.android.watchbridge.contract.WatchTimelineItem>,
         hasSnapshot: Boolean = true,
     ) {
-        _timelineCache[roomId] = CachedTimeline(items = items, hasSnapshot = hasSnapshot)
+        timelineCache[roomId] = CachedTimeline(items = items, hasSnapshot = hasSnapshot)
     }
 
     fun cacheSummary(roomId: String, summary: io.element.android.watchbridge.contract.WatchRoomSummary) {
-        _summaryCache[roomId] = summary
+        summaryCache[roomId] = summary
     }
 
     fun cacheThread(
@@ -357,7 +367,7 @@ class WearBridgeClient(private val context: Context) {
         items: List<io.element.android.watchbridge.contract.WatchThreadItem>,
         hasSnapshot: Boolean = true,
     ) {
-        _threadCache[threadCacheKey(roomId, threadRootEventId)] = CachedThreadTimeline(items = items, hasSnapshot = hasSnapshot)
+        threadCache[threadCacheKey(roomId, threadRootEventId)] = CachedThreadTimeline(items = items, hasSnapshot = hasSnapshot)
     }
 
     suspend fun ensureRoomSubscription(
@@ -922,7 +932,7 @@ class WearBridgeClient(private val context: Context) {
                 scope.launch { _syncEvents.emit(p) }
             }
             is WatchSync.RoomSummary -> {
-                _summaryCache[p.summary.roomId] = p.summary
+                summaryCache[p.summary.roomId] = p.summary
                 scope.launch { _syncEvents.emit(p) }
             }
             is WatchSync.TimelineDelta -> {
@@ -1067,13 +1077,13 @@ class WearBridgeClient(private val context: Context) {
                 requestTileRefresh()
             }
             WatchSync.Invalidation.InvalidationScope.ROOM -> invalidation.roomId?.let { roomId ->
-                _summaryCache.remove(roomId)
-                _timelineCache.remove(roomId)
+                summaryCache.remove(roomId)
+                timelineCache.remove(roomId)
                 activeRoomSubscriptions.remove(roomId)
-                _threadCache.keys
+                threadCache.keys
                     .filter { it.startsWith(threadCachePrefix(roomId)) }
                     .forEach { key ->
-                        _threadCache.remove(key)
+                        threadCache.remove(key)
                         activeThreadSubscriptions.remove(key)
                     }
                 clearMediaPreviewStateForRoom(roomId)
@@ -1081,10 +1091,10 @@ class WearBridgeClient(private val context: Context) {
                 requestTileRefresh()
             }
             WatchSync.Invalidation.InvalidationScope.THREAD -> invalidation.roomId?.let { roomId ->
-                _threadCache.keys
+                threadCache.keys
                     .filter { it.startsWith(threadCachePrefix(roomId)) }
                     .forEach { key ->
-                        _threadCache.remove(key)
+                        threadCache.remove(key)
                         activeThreadSubscriptions.remove(key)
                     }
             }
@@ -1093,9 +1103,9 @@ class WearBridgeClient(private val context: Context) {
                 _companionSettings.value = WatchCompanionSettings()
                 _avatarImages.value = emptyMap()
                 clearAllMediaPreviewState()
-                _summaryCache.clear()
-                _timelineCache.clear()
-                _threadCache.clear()
+                summaryCache.clear()
+                timelineCache.clear()
+                threadCache.clear()
                 activeRoomSubscriptions.clear()
                 activeThreadSubscriptions.clear()
                 requestTileRefresh()

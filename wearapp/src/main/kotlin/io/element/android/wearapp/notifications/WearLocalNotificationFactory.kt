@@ -25,8 +25,8 @@ import io.element.android.watchbridge.contract.WatchRoomKind
 import io.element.android.wearapp.R
 import io.element.android.wearapp.WearApp
 import io.element.android.wearapp.ui.buildWearLaunchIntent
-import io.element.android.wearapp.ui.voice.VoiceRecorderActivity.Companion.EXTRA_RETURN_TO_EVENT_ID
 import io.element.android.wearapp.ui.voice.VoiceRecorderActivity
+import io.element.android.wearapp.ui.voice.VoiceRecorderActivity.Companion.EXTRA_RETURN_TO_EVENT_ID
 
 internal data class WearResolvedNotificationVibration(
     val pattern: WatchNotificationVibrationPattern,

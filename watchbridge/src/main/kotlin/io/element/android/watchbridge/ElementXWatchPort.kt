@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.Flow
  * skeleton implementation outline and expected touch points.
  */
 interface ElementXWatchPort {
-
     /** Favorite rooms first, then recent rooms, driven by the phone-side room-list service. Emits on changes. */
     fun favorites(): Flow<List<WatchFavoriteRoom>>
 

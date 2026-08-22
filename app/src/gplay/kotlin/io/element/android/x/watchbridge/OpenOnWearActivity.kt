@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 class OpenOnWearActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 

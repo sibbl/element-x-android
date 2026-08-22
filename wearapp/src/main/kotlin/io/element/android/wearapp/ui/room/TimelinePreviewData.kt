@@ -53,7 +53,6 @@ internal fun WearPreviewBox(content: @Composable () -> Unit) {
 // ---- Demo data ---------------------------------------------------------------------------------
 
 internal object TimelineDemoData {
-
     private const val ROOM_ID = "!demoroom:matrix.org"
 
     val aliceTextMessage = WatchTimelineItem(
@@ -162,10 +161,46 @@ internal object TimelineDemoData {
         voiceMessageMeta = WatchVoiceMeta(
             durationMs = 28_000L,
             waveform = listOf(
-                10, 24, 38, 60, 78, 90, 80, 72, 55, 40,
-                25, 18, 32, 48, 70, 82, 90, 78, 60, 45,
-                30, 22, 18, 28, 50, 70, 88, 82, 65, 40,
-                25, 12, 8, 18, 36, 55, 72, 60, 38, 18,
+                10,
+                24,
+                38,
+                60,
+                78,
+                90,
+                80,
+                72,
+                55,
+                40,
+                25,
+                18,
+                32,
+                48,
+                70,
+                82,
+                90,
+                78,
+                60,
+                45,
+                30,
+                22,
+                18,
+                28,
+                50,
+                70,
+                88,
+                82,
+                65,
+                40,
+                25,
+                12,
+                8,
+                18,
+                36,
+                55,
+                72,
+                60,
+                38,
+                18,
             ),
             mimeType = "audio/ogg",
             sizeBytes = 184_320,
@@ -279,7 +314,7 @@ internal object TimelineDemoData {
     )
 }
 
-internal class TimelineItemPreviewProvider : PreviewParameterProvider<WatchTimelineItem> {
+internal class WatchTimelineItemPreviewParam : PreviewParameterProvider<WatchTimelineItem> {
     override val values: Sequence<WatchTimelineItem> = TimelineDemoData.allKinds.asSequence()
 }
 
@@ -288,7 +323,7 @@ internal class TimelineItemPreviewProvider : PreviewParameterProvider<WatchTimel
 @WearPreviewDevices
 @Composable
 private fun TimelineMessageRowPreview(
-    @PreviewParameter(TimelineItemPreviewProvider::class) item: WatchTimelineItem,
+    @PreviewParameter(WatchTimelineItemPreviewParam::class) item: WatchTimelineItem,
 ) {
     WearPreviewBox {
         TimelineMessageRow(
@@ -342,7 +377,7 @@ private fun ThreadIndicatorChipPreview() {
 private fun RoomViewPopulatedPreview() {
     WearPreviewBox {
         RoomView(
-            state = RoomViewState(
+            state = aRoomViewState(
                 timelineKey = "preview-populated",
                 displayName = "Coffee crew",
                 items = TimelineDemoData.allKinds,
@@ -360,7 +395,7 @@ private fun RoomViewPopulatedPreview() {
 private fun RoomViewEmptyPreview() {
     WearPreviewBox {
         RoomView(
-            state = RoomViewState(
+            state = aRoomViewState(
                 timelineKey = "preview-empty",
                 displayName = "Alice",
                 items = emptyList(),
@@ -378,7 +413,7 @@ private fun RoomViewEmptyPreview() {
 private fun RoomViewThreadPreview() {
     WearPreviewBox {
         RoomView(
-            state = RoomViewState(
+            state = aRoomViewState(
                 timelineKey = "preview-thread",
                 displayName = "Thread · Coffee crew",
                 items = listOf(
@@ -397,7 +432,7 @@ private fun RoomViewThreadPreview() {
     }
 }
 
-internal class MessageDetailPreviewProvider : PreviewParameterProvider<WatchTimelineItem> {
+internal class MessageDetailWatchTimelineItemPreviewParam : PreviewParameterProvider<WatchTimelineItem> {
     override val values: Sequence<WatchTimelineItem> = sequenceOf(
         TimelineDemoData.bobLongTextMessage,
         TimelineDemoData.voiceMessage,
@@ -414,7 +449,7 @@ internal class MessageDetailPreviewProvider : PreviewParameterProvider<WatchTime
 @WearPreviewDevices
 @Composable
 private fun MessageDetailViewPreview(
-    @PreviewParameter(MessageDetailPreviewProvider::class) item: WatchTimelineItem,
+    @PreviewParameter(MessageDetailWatchTimelineItemPreviewParam::class) item: WatchTimelineItem,
 ) {
     WearPreviewBox {
         MessageDetailView(

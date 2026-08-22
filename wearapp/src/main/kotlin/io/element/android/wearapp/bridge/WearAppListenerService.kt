@@ -18,7 +18,6 @@ import timber.log.Timber
  * to the singleton [WearBridgeClient].
  */
 class WearAppListenerService : WearableListenerService() {
-
     private val client get() = (application as WearApp).bridgeClient
 
     override fun onDataChanged(events: DataEventBuffer) {

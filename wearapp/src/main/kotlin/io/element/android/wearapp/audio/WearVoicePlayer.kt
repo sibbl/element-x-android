@@ -67,7 +67,8 @@ class WearVoicePlayer {
                 if (isPlaying) stop()
                 release()
             }
-        } catch (_: Exception) { }
+        } catch (_: Exception) {
+            }
         player = null
         _state.value = State.IDLE
     }

@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.asStateFlow
  * The phone app writes; the bridge reads and publishes to the watch.
  */
 class WatchCompanionSettingsStore(context: Context) {
-
     private val prefs: SharedPreferences = context.getSharedPreferences("watch_companion_settings", Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<WatchCompanionSettings> = _settings.asStateFlow()

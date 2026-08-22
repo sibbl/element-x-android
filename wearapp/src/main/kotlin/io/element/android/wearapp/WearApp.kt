@@ -20,7 +20,6 @@ import timber.log.Timber
  * to talk to the phone.
  */
 class WearApp : Application() {
-
     lateinit var bridgeClient: WearBridgeClient
         private set
 

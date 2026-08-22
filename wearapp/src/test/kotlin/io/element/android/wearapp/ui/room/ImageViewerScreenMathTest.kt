@@ -13,7 +13,6 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class ImageViewerScreenMathTest {
-
     @Test
     fun `clamp zoom offset resets translation when image is not zoomed`() {
         val clamped = clampZoomOffset(

@@ -8,19 +8,16 @@
 package io.element.android.wearapp.ui.room
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -38,7 +35,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -304,13 +300,15 @@ internal fun RoomView(
             }
 
             // Pager dots indicator
-            if (enableConversationDetails) PagerDotsIndicator(
+            if (enableConversationDetails) {
+                PagerDotsIndicator(
                 currentPage = pagerState.currentPage,
                 pageCount = pageCount,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 6.dp),
             )
+            }
         }
         if (pagerState.currentPage == 0) {
             ComposerBar(
@@ -330,14 +328,40 @@ internal data class RoomViewState(
     val timelineKey: String,
     val displayName: String,
     val items: List<WatchTimelineItem>,
-    val composerContextLabel: String? = null,
-    val isLoading: Boolean = true,
-    val emptyText: String? = null,
-    val scrollRequestId: Long? = null,
-    val scrollToEventId: String? = null,
-    val forceScrollToBottom: Boolean = false,
-    val mediaPreviewImages: Map<String, ByteArray> = emptyMap(),
-    val summary: WatchRoomSummary? = null,
+    val composerContextLabel: String?,
+    val isLoading: Boolean,
+    val emptyText: String?,
+    val scrollRequestId: Long?,
+    val scrollToEventId: String?,
+    val forceScrollToBottom: Boolean,
+    val mediaPreviewImages: Map<String, ByteArray>,
+    val summary: WatchRoomSummary?,
+)
+
+internal fun aRoomViewState(
+    timelineKey: String = "room-key",
+    displayName: String = "Room",
+    items: List<WatchTimelineItem> = emptyList(),
+    composerContextLabel: String? = null,
+    isLoading: Boolean = true,
+    emptyText: String? = null,
+    scrollRequestId: Long? = null,
+    scrollToEventId: String? = null,
+    forceScrollToBottom: Boolean = false,
+    mediaPreviewImages: Map<String, ByteArray> = emptyMap(),
+    summary: WatchRoomSummary? = null,
+) = RoomViewState(
+    timelineKey = timelineKey,
+    displayName = displayName,
+    items = items,
+    composerContextLabel = composerContextLabel,
+    isLoading = isLoading,
+    emptyText = emptyText,
+    scrollRequestId = scrollRequestId,
+    scrollToEventId = scrollToEventId,
+    forceScrollToBottom = forceScrollToBottom,
+    mediaPreviewImages = mediaPreviewImages,
+    summary = summary,
 )
 
 @Composable

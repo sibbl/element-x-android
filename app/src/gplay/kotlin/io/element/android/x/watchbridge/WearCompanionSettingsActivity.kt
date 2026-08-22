@@ -11,16 +11,16 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,9 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -43,11 +43,11 @@ import io.element.android.libraries.designsystem.components.list.TextFieldListIt
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
 import io.element.android.libraries.designsystem.components.preferences.PreferenceDivider
 import io.element.android.libraries.designsystem.components.preferences.PreferencePage
+import io.element.android.libraries.designsystem.theme.components.ButtonSize
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.ListItemStyle
-import io.element.android.libraries.designsystem.theme.components.TextButton
-import io.element.android.libraries.designsystem.theme.components.ButtonSize
 import io.element.android.libraries.designsystem.theme.components.Text
+import io.element.android.libraries.designsystem.theme.components.TextButton
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.watchbridge.contract.WatchCompanionSettings
 import io.element.android.watchbridge.contract.WatchConversationVibrationOverride
@@ -257,7 +257,6 @@ internal data class WearCompanionTileActionSectionStrings(
  * a single intent launch line.
  */
 class WearCompanionSettingsActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = ElementXWatchBridgeRuntime.settingsStore(this)
@@ -450,7 +449,9 @@ internal fun WearCompanionSettingsScreen(
                                             conversation.override.customPattern
                                         } else if (conversation.override.pattern == null && pattern == WatchNotificationVibrationPattern.CUSTOM) {
                                             settings.notificationCustomPatternFor(room.toVibrationCategory())
-                                        } else ""
+                                        } else {
+                                            ""
+                                        }
                                         onSendConversationPatternTest(room, pattern, customPattern)
                                     }
                                 },
@@ -1114,7 +1115,6 @@ private fun WatchTileConversationAction.normalizedTileAction(): WatchTileConvers
     WatchTileConversationAction.VOICE_RECORDING -> WatchTileConversationAction.QUICK_REPLY_VOICE
     else -> this
 }
-
 
 private fun WatchFavoriteRoom.toVibrationCategory(): WearCompanionVibrationCategory = when {
     isFavorite && kind == io.element.android.watchbridge.contract.WatchRoomKind.DM -> WearCompanionVibrationCategory.FAVORITE_DMS
