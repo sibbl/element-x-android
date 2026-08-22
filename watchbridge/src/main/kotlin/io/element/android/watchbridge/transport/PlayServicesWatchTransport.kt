@@ -34,7 +34,6 @@ import kotlinx.coroutines.withContext
 class PlayServicesWatchTransport(
     private val context: Context,
 ) : WatchTransport {
-
     private val dataClient: DataClient by lazy { Wearable.getDataClient(context) }
     private val messageClient: MessageClient by lazy { Wearable.getMessageClient(context) }
     private val capabilityClient: CapabilityClient by lazy { Wearable.getCapabilityClient(context) }

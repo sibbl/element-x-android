@@ -32,7 +32,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class WatchNotificationBridgePublisherTest {
-
     @Test
     fun `latest event per conversation is published once`() = runTest {
         val transport = RecordingTransport()

@@ -55,7 +55,9 @@ internal class WearCompanionTestNotificationSender(
                 WearCompanionVibrationCategory.FAVORITE_GROUPS -> settings.notificationVibrations.favoriteGroupsCustomPattern
                 WearCompanionVibrationCategory.FAVORITE_DMS -> settings.notificationVibrations.favoriteDmsCustomPattern
             }
-        } else null
+        } else {
+            null
+        }
         val sample = sampleProvider(category)
         publishSampleNotification(
             pathSuffix = category.storageKey(),
@@ -80,13 +82,28 @@ internal class WearCompanionTestNotificationSender(
         val generatedAtMs = clock()
         val sample = sampleProvider(category)
         val vibrationSettings = io.element.android.watchbridge.contract.WatchNotificationVibrationSettings(
-            groups = if (category == WearCompanionVibrationCategory.GROUPS) WatchNotificationVibrationPattern.CUSTOM else WatchNotificationVibrationPattern.DEFAULT,
+            groups = if (category ==
+                WearCompanionVibrationCategory.GROUPS) {
+                    WatchNotificationVibrationPattern.CUSTOM
+                } else {
+                    WatchNotificationVibrationPattern.DEFAULT
+                },
             groupsCustomPattern = if (category == WearCompanionVibrationCategory.GROUPS) customPattern else "",
             dms = if (category == WearCompanionVibrationCategory.DMS) WatchNotificationVibrationPattern.CUSTOM else WatchNotificationVibrationPattern.DEFAULT,
             dmsCustomPattern = if (category == WearCompanionVibrationCategory.DMS) customPattern else "",
-            favoriteGroups = if (category == WearCompanionVibrationCategory.FAVORITE_GROUPS) WatchNotificationVibrationPattern.CUSTOM else WatchNotificationVibrationPattern.DEFAULT,
+            favoriteGroups = if (category ==
+                WearCompanionVibrationCategory.FAVORITE_GROUPS) {
+                    WatchNotificationVibrationPattern.CUSTOM
+                } else {
+                    WatchNotificationVibrationPattern.DEFAULT
+                },
             favoriteGroupsCustomPattern = if (category == WearCompanionVibrationCategory.FAVORITE_GROUPS) customPattern else "",
-            favoriteDms = if (category == WearCompanionVibrationCategory.FAVORITE_DMS) WatchNotificationVibrationPattern.CUSTOM else WatchNotificationVibrationPattern.DEFAULT,
+            favoriteDms = if (category ==
+                WearCompanionVibrationCategory.FAVORITE_DMS) {
+                    WatchNotificationVibrationPattern.CUSTOM
+                } else {
+                    WatchNotificationVibrationPattern.DEFAULT
+                },
             favoriteDmsCustomPattern = if (category == WearCompanionVibrationCategory.FAVORITE_DMS) customPattern else "",
         )
         publishSampleNotification(

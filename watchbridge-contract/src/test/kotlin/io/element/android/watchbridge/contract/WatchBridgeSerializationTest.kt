@@ -11,7 +11,6 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 class WatchBridgeSerializationTest {
-
     private val ser = WatchBridgeSerialization
 
     @Test
@@ -302,5 +301,4 @@ class WatchBridgeSerializationTest {
 
         assertThat(decoded).isEqualTo(WatchNotificationVibrationPattern.DEFAULT)
     }
-
 }

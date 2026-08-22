@@ -19,7 +19,6 @@ import io.element.android.watchbridge.contract.WatchVoiceDraft
 
 /** Canned fixtures for unit and contract tests across modules. */
 object WatchBridgeFixtures {
-
     val aFavoriteGroup = WatchFavoriteRoom(
         roomId = "!group:server",
         displayName = "Team Wear",

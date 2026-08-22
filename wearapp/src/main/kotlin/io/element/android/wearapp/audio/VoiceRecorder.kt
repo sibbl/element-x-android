@@ -14,7 +14,6 @@ import java.io.File
 
 /** Voice-message recorder using the OGG/Opus preset used by Element X voice messages. */
 class VoiceRecorder(private val context: Context) {
-
     private var recorder: MediaRecorder? = null
     private var output: File? = null
 

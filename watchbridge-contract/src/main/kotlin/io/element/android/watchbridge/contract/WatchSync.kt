@@ -17,7 +17,6 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 sealed interface WatchSync : WatchPayload {
-
     @Serializable
     @SerialName("sync.favorites")
     data class FavoritesSnapshot(

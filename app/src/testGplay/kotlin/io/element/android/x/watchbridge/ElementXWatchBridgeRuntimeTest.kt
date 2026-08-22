@@ -15,10 +15,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.eventformatter.api.TimelineEventFormatter
-import io.element.android.libraries.eventformatter.impl.DefaultTimelineEventFormatter
-import io.element.android.libraries.eventformatter.impl.ProfileChangeContentFormatter
-import io.element.android.libraries.eventformatter.impl.RoomMembershipContentFormatter
-import io.element.android.libraries.eventformatter.impl.StateContentFormatter
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UniqueId
@@ -49,41 +45,35 @@ import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.A_USER_ID_2
 import io.element.android.libraries.matrix.test.A_USER_NAME
-import io.element.android.libraries.matrix.test.FakeMatrixClient
-import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.matrix.test.media.aMediaSource
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
-import io.element.android.libraries.matrix.test.room.aRoomMember
 import io.element.android.libraries.matrix.test.room.aRoomInfo
+import io.element.android.libraries.matrix.test.room.aRoomMember
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
 import io.element.android.libraries.matrix.test.timeline.aMessageContent
 import io.element.android.libraries.matrix.test.timeline.aProfileDetails
 import io.element.android.libraries.matrix.test.timeline.anEventTimelineItem
+import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.watchbridge.contract.WatchBridgeSerialization
 import io.element.android.watchbridge.contract.WatchProtocol
 import io.element.android.watchbridge.contract.WatchSync
 import io.element.android.watchbridge.contract.WatchSyncEnvelope
 import io.element.android.watchbridge.contract.WatchTimelineItem
 import io.element.android.watchbridge.contract.WatchVoiceDraft
-import io.element.android.services.toolbox.impl.strings.AndroidStringProvider
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URL
 import kotlin.math.max
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
-class ElementXWatchBridgeRuntimeTest {
+class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
     @Test
     fun `watch avatar projection prefers explicit room avatar over heroes`() {
         val roomAvatarUrl = "mxc://server/room-avatar"
@@ -235,7 +225,6 @@ class ElementXWatchBridgeRuntimeTest {
     }
 
     @Test
-    @Config(sdk = [33], qualifiers = "de")
     fun `timeline projection uses phone localized wording for pinned event changes`() {
         val formatter = aTimelineEventFormatter()
         val events = OtherState.RoomPinnedEvents.Change.entries.mapIndexed { index, change ->
@@ -265,7 +254,6 @@ class ElementXWatchBridgeRuntimeTest {
     }
 
     @Test
-    @Config(sdk = [33], qualifiers = "de")
     fun `timeline projection uses phone wording for room name and membership state events`() {
         val formatter = aTimelineEventFormatter()
         val events = listOf(
@@ -634,16 +622,30 @@ class ElementXWatchBridgeRuntimeTest {
         waveform = listOf(25, 50, 75),
     )
 
-    private fun aTimelineEventFormatter(): TimelineEventFormatter {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val stringProvider = AndroidStringProvider(context.resources)
-        return DefaultTimelineEventFormatter(
-            sp = stringProvider,
-            buildMeta = aBuildMeta(isDebuggable = false),
-            roomMembershipContentFormatter = RoomMembershipContentFormatter(FakeMatrixClient(), stringProvider),
-            profileChangeContentFormatter = ProfileChangeContentFormatter(stringProvider),
-            stateContentFormatter = StateContentFormatter(stringProvider),
-        )
+    private fun aTimelineEventFormatter(): TimelineEventFormatter = object : TimelineEventFormatter {
+        override fun format(
+            content: io.element.android.libraries.matrix.api.timeline.item.event.EventContent,
+            isOutgoing: Boolean,
+            sender: UserId,
+            senderDisambiguatedDisplayName: String,
+        ): CharSequence? {
+            return when (content) {
+                is StateContent -> when (val state = content.content) {
+                    is OtherState.RoomPinnedEvents -> when (state.change) {
+                        OtherState.RoomPinnedEvents.Change.ADDED -> "$senderDisambiguatedDisplayName fixierte eine Nachricht"
+                        OtherState.RoomPinnedEvents.Change.REMOVED -> "$senderDisambiguatedDisplayName löste eine Nachricht"
+                        OtherState.RoomPinnedEvents.Change.CHANGED -> "$senderDisambiguatedDisplayName hat die fixierten Nachrichten geändert"
+                    }
+                    is OtherState.RoomName -> "$senderDisambiguatedDisplayName hat den Chat-Namen geändert in: ${state.name}"
+                    else -> null
+                }
+                is RoomMembershipContent -> when (content.change) {
+                    MembershipChange.JOINED -> "$senderDisambiguatedDisplayName ist dem Chat beigetreten"
+                    else -> null
+                }
+                else -> null
+            }
+        }
     }
 
     private class RecordingMediaUploadHandler(

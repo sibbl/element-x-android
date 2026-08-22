@@ -194,7 +194,8 @@ internal fun wearLocalNotificationChannelId(vibration: WearResolvedNotificationV
     WatchNotificationVibrationPattern.TRIPLE -> "${WearLocalNotificationManager.CHANNEL_PREFIX}${vibration.source.idPart}_triple"
     WatchNotificationVibrationPattern.PULSE -> "${WearLocalNotificationManager.CHANNEL_PREFIX}${vibration.source.idPart}_pulse"
     WatchNotificationVibrationPattern.ESCALATING -> "${WearLocalNotificationManager.CHANNEL_PREFIX}${vibration.source.idPart}_escalating"
-    WatchNotificationVibrationPattern.CUSTOM -> "${WearLocalNotificationManager.CHANNEL_PREFIX}${vibration.source.idPart}_custom_${vibration.customPattern.stableShortHash()}"
+    WatchNotificationVibrationPattern.CUSTOM ->
+        "${WearLocalNotificationManager.CHANNEL_PREFIX}${vibration.source.idPart}_custom_${vibration.customPattern.stableShortHash()}"
 }
 
 internal fun wearLocalNotificationChannelId(pattern: WatchNotificationVibrationPattern): String = when (pattern) {

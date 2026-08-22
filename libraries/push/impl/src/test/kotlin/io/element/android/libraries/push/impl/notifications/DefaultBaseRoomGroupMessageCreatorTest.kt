@@ -285,7 +285,9 @@ class DefaultBaseRoomGroupMessageCreatorTest : RobolectricTest() {
 
 fun createRoomGroupMessageCreator(
     sdkIntProvider: BuildVersionSdkIntProvider = FakeBuildVersionSdkIntProvider(Build.VERSION_CODES.O),
-    enterpriseService: EnterpriseService = FakeEnterpriseService(),
+    enterpriseService: EnterpriseService = FakeEnterpriseService(
+        getNoisyNotificationChannelIdResult = { null },
+    ),
     notificationConversationService: FakeNotificationConversationService = FakeNotificationConversationService(),
 ): RoomGroupMessageCreator {
     val context = RuntimeEnvironment.getApplication() as Context

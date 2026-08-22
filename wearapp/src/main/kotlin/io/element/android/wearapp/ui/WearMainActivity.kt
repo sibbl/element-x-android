@@ -35,8 +35,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -69,15 +69,14 @@ import io.element.android.wearapp.ui.room.ImageViewerScreen
 import io.element.android.wearapp.ui.room.MessageDetailScreen
 import io.element.android.wearapp.ui.room.ReactionDetailsScreen
 import io.element.android.wearapp.ui.room.RoomScreen
-import io.element.android.wearapp.ui.thread.ThreadScreen
 import io.element.android.wearapp.ui.theme.WearAppTheme
+import io.element.android.wearapp.ui.thread.ThreadScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** Top-level watch activity. Pure Compose for Wear; Swipe-to-dismiss navigation. */
 class WearMainActivity : ComponentActivity() {
-
     private var pendingDictationResult: ((String?) -> Unit)? = null
     private val dictationLaunchGate = DictationLaunchGate()
     private var notificationPermissionState by mutableStateOf(WearNotificationPermissionState.Granted)
@@ -108,7 +107,9 @@ class WearMainActivity : ComponentActivity() {
             result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
-        } else null
+        } else {
+            null
+        }
         dictationLaunchGate.finish()
         pendingDictationResult?.invoke(text)
         pendingDictationResult = null

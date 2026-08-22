@@ -9,10 +9,7 @@
 package io.element.android.libraries.push.impl.notifications.factories
 
 import android.app.Notification
-import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.annotation.ColorInt
@@ -22,9 +19,9 @@ import androidx.core.app.Person
 import coil3.ImageLoader
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
-import io.element.android.appconfig.hasOpenOnWearActivity
 import io.element.android.appconfig.NotificationConfig
 import io.element.android.appconfig.WearCompanionConfig
+import io.element.android.appconfig.hasOpenOnWearActivity
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize

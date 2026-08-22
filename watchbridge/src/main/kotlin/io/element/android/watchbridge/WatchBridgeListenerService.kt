@@ -7,7 +7,6 @@
 
 package io.element.android.watchbridge
 
-import android.content.Intent
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import io.element.android.watchbridge.contract.WatchDataPaths
@@ -22,7 +21,6 @@ import timber.log.Timber
  * [WatchBridgeDispatcher] via [WatchBridgeEntryPoint] (implemented in the host app with Metro DI).
  */
 open class WatchBridgeListenerService : WearableListenerService() {
-
     /**
      * Host apps override this to fetch the app-scoped [WatchBridgeDispatcher] from their DI graph.
      * Kept abstract-style (open default no-op) so this module stays DI-framework-agnostic.

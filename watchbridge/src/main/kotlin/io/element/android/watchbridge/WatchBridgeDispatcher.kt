@@ -52,7 +52,7 @@ class WatchBridgeDispatcher(
     private val settingsStore: WatchCompanionSettingsStore? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val requests = LruBoundedMap<String, RequestState>(capacity = 64)
+    private val requests = LruBoundedMap<String, RequestRecord>(capacity = 64)
     private var favoritesJob: Job? = null
     private var settingsJob: Job? = null
     private val roomJobs = mutableMapOf<String, Job>()
@@ -140,7 +140,7 @@ class WatchBridgeDispatcher(
             return
         }
         val job = scope.launch(start = CoroutineStart.LAZY) { dispatch(cmd) }
-        requests.put(cmd.requestId, RequestState(job = job))
+        requests.put(cmd.requestId, RequestRecord(job = job))
         job.start()
     }
 
@@ -571,7 +571,7 @@ class WatchBridgeDispatcher(
             val existing = requests.get(ack.requestId)
             requests.put(
                 ack.requestId,
-                RequestState(
+                RequestRecord(
                     job = existing?.job,
                     terminalAck = ack,
                 ),
@@ -600,7 +600,7 @@ class WatchBridgeDispatcher(
         else -> WatchErrorCode.UNKNOWN
     }
 
-    private data class RequestState(
+    private data class RequestRecord(
         val job: Job? = null,
         val terminalAck: WatchAck? = null,
     )

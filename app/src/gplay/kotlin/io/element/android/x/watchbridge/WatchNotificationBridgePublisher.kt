@@ -29,7 +29,6 @@ import io.element.android.watchbridge.contract.WatchCompanionSettings
 import io.element.android.watchbridge.contract.WatchDataPaths
 import io.element.android.watchbridge.contract.WatchMessageNotification
 import io.element.android.watchbridge.contract.WatchNotificationMessagePreview
-import io.element.android.watchbridge.contract.WatchNotificationVibrationPattern
 import io.element.android.watchbridge.contract.WatchProtocol
 import io.element.android.watchbridge.contract.WatchRoomKind
 import io.element.android.watchbridge.contract.WatchSync
@@ -77,7 +76,6 @@ internal class WatchNotificationBridgePublisherDelegate(
     private val clearWatchStateForSession: suspend (SessionId) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) : CompanionNotificationBridge {
-
     private val mutex = Mutex()
     private val activeNotifications = LinkedHashMap<String, ActiveNotification>()
 
