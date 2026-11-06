@@ -119,6 +119,17 @@ one-line rationale. Keep this file in sync with every PR.
 | `libraries/push/impl/src/test/kotlin/io/element/android/libraries/push/impl/notifications/fake/FakeNotificationCreator.kt` | low | Keep the push notification test fake aligned with the richer grouped-summary API used by wearable summary tests. |
 | `libraries/push/test/src/main/kotlin/io/element/android/libraries/push/test/notifications/conversations/FakeNotificationConversationService.kt` | low | Record conversation shortcut service calls so push notification tests can assert group room shortcut refresh behavior and recent-room launcher shortcut updates. |
 
+## v26.11.0 notification compatibility
+
+The requested v26.11.0 target is a prerelease. Its multi-account notification labels are retained alongside Wear conversation behavior.
+
+| File | Risk | Rationale |
+| :--- | :--- | :--- |
+| `libraries/push/impl/src/main/kotlin/io/element/android/libraries/push/impl/notifications/RoomGroupMessageCreator.kt` | low | Retain upstream shared-account checks alongside the existing shortcut refresh; a separate module cannot combine this notification construction path. |
+| `libraries/push/impl/src/main/kotlin/io/element/android/libraries/push/impl/notifications/factories/NotificationCreator.kt` | medium | Apply thread room shortcuts at upstream's new builder location while preserving account-label precedence; the existing builder must choose its final shortcut. |
+| `libraries/push/impl/src/test/kotlin/io/element/android/libraries/push/impl/notifications/DefaultBaseRoomGroupMessageCreatorTest.kt` | low | Retain both shared-account checker and Wear enterprise-channel test dependencies. |
+| `libraries/push/impl/src/test/kotlin/io/element/android/libraries/push/impl/notifications/factories/DefaultNotificationCreatorTest.kt` | low | Verify thread shortcut reuse and account-label precedence when updating an existing notification. |
+
 ## Planned (Phase 1 — not yet applied)
 
 | File | Risk | Rationale |
