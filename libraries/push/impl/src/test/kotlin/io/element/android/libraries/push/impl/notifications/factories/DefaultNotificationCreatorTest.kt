@@ -609,7 +609,11 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
 
     @Test
     fun `thread notifications retain account labels when a room is shared by other accounts`() = runTest {
-        val sut = createNotificationCreator()
+        val sut = createNotificationCreator(
+            enterpriseService = FakeEnterpriseService(
+                getNoisyNotificationChannelIdResult = { null },
+            ),
+        )
         val existingNotification = sut.createRoomNotification(
             events = listOf(aNotifiableMessageEvent()),
             threadId = A_THREAD_ID,
