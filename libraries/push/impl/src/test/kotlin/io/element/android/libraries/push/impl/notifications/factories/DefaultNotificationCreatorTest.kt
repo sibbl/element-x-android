@@ -22,6 +22,7 @@ import io.element.android.features.enterprise.test.FakeEnterpriseService
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.AN_EVENT_ID_2
 import io.element.android.libraries.matrix.test.A_COLOR_INT
@@ -606,11 +607,31 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
         assertThat(notSharedResult.conversationTitle()).isEqualTo("roomDisplayName")
     }
 
+    @Test
+    fun `thread notifications retain account labels when a room is shared by other accounts`() = runTest {
+        val sut = createNotificationCreator()
+        val existingNotification = sut.createRoomNotification(
+            events = listOf(aNotifiableMessageEvent()),
+            threadId = A_THREAD_ID,
+        )
+        assertThat(NotificationCompat.getShortcutId(existingNotification)).isEqualTo(createShortcutId(A_SESSION_ID, A_ROOM_ID))
+        val result = sut.createRoomNotification(
+            events = listOf(aNotifiableMessageEvent(eventId = AN_EVENT_ID_2)),
+            existingNotification = existingNotification,
+            showSessionId = true,
+            threadId = A_THREAD_ID,
+        )
+        assertThat(NotificationCompat.getShortcutId(result)).isNull()
+        assertThat(result.subText()).isEqualTo(A_SESSION_ID.value)
+        assertThat(result.conversationTitle()).startsWith("${A_SESSION_ID.value} · ")
+    }
+
     private suspend fun NotificationCreator.createRoomNotification(
         events: List<NotifiableMessageEvent>,
         existingNotification: Notification? = null,
         notificationAccountParams: NotificationAccountParams = aNotificationAccountParams(),
         showSessionId: Boolean = false,
+        threadId: ThreadId? = null,
     ) = createMessagesListNotification(
         notificationAccountParams = notificationAccountParams,
         roomInfo = RoomEventGroupInfo(
@@ -623,7 +644,7 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
             isUpdated = false,
             showSessionId = showSessionId,
         ),
-        threadId = null,
+        threadId = threadId,
         largeIcon = null,
         lastMessageTimestamp = 123_456L,
         tickerText = "tickerText",
