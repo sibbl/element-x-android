@@ -130,6 +130,19 @@ The requested v26.11.0 target is a prerelease. Its multi-account notification la
 | `libraries/push/impl/src/test/kotlin/io/element/android/libraries/push/impl/notifications/DefaultBaseRoomGroupMessageCreatorTest.kt` | low | Retain both shared-account checker and Wear enterprise-channel test dependencies. |
 | `libraries/push/impl/src/test/kotlin/io/element/android/libraries/push/impl/notifications/factories/DefaultNotificationCreatorTest.kt` | low | Verify thread shortcut reuse and account-label precedence when updating an existing notification. |
 
+## v26.11.1 notification compatibility
+
+Upstream removed the old room-count plural in this release. The grouped Wear summary
+still uses it when no message snippet is available. The fork preserves the previous
+English and localized strings under a Wear-specific resource key, without editing
+the generated translation files.
+
+| File | Risk | Rationale |
+| :--- | :--- | :--- |
+| `libraries/push/impl/src/main/kotlin/io/element/android/libraries/push/impl/notifications/SummaryGroupMessageCreator.kt` | low | Switch the existing notification fallback to the fork-owned localized plural. |
+| `libraries/push/impl/src/main/res/values*/temporary.xml` | low | Declare the Wear-only fallback in the push module; retain all original translation variants. |
+| `libraries/push/impl/src/test/kotlin/io/element/android/libraries/push/impl/notifications/DefaultSummaryGroupMessageCreatorTest.kt` | low | Exercise real Android plural formatting on the no-snippet path. |
+
 ## Planned (Phase 1 — not yet applied)
 
 | File | Risk | Rationale |

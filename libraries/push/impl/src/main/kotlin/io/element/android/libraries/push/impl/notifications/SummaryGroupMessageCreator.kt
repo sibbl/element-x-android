@@ -76,7 +76,7 @@ class DefaultSummaryGroupMessageCreator(
                         timestamp = roomNotification.latestTimestamp,
                         text = roomNotificationSummaryLine(roomNotification)
                             ?: stringProvider.getQuantityString(
-                                R.plurals.notification_compat_summary_line_for_room,
+                                R.plurals.notification_wear_summary_line_for_room,
                                 roomNotification.messageCount,
                                 roomNotification.roomDisplayName,
                                 roomNotification.messageCount,

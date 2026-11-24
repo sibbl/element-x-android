@@ -7,4 +7,8 @@
 
 <resources>
     <string name="notification_room_action_open_on_watch">Open on watch</string>
+    <plurals name="notification_wear_summary_line_for_room">
+      <item quantity="one">"%1$s: %2$d message"</item>
+      <item quantity="other">"%1$s: %2$d messages"</item>
+    </plurals>
 </resources>
