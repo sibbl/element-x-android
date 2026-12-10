@@ -466,7 +466,7 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
         )
         result.wearAssertions(
             expectedDismissalId = "messages:${A_SESSION_ID.value}:${NotificationCreator.messageTag(A_ROOM_ID, null)}",
-            expectedContentAction = 0,
+            expectedContentAction = NotificationCompat.WearableExtender().getContentAction(),
             expectedWearActionTitles = emptyList(),
         )
     }
