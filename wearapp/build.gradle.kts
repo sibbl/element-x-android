@@ -38,7 +38,7 @@ android {
         getByName("debug") {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
-            storeFile = project.rootProject.file("app/signature/debug.keystore")
+            storeFile = isolated.rootProject.projectDirectory.file("app/signature/debug.keystore").asFile
             storePassword = "android"
         }
     }
