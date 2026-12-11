@@ -11,20 +11,28 @@ package io.element.android.libraries.push.impl.notifications.conversations
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
+import android.graphics.drawable.Icon
 import android.os.Build
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.lockscreen.test.FakeLockScreenService
+import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID_2
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID_2
+import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
+import io.element.android.libraries.matrix.test.room.aRoomInfo
 import io.element.android.libraries.matrixmedia.api.AVATAR_THUMBNAIL_SIZE_IN_PIXEL
 import io.element.android.libraries.matrixmedia.test.FakeImageLoaderHolder
 import io.element.android.libraries.push.api.notifications.conversations.NotificationConversationShortcutRoom
@@ -34,11 +42,13 @@ import io.element.android.libraries.push.test.notifications.push.FakeNotificatio
 import io.element.android.libraries.sessionstorage.test.observer.FakeSessionObserver
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [Build.VERSION_CODES.TIRAMISU])
 class DefaultNotificationConversationServiceTest : RobolectricTest() {
     @Test
@@ -291,19 +301,120 @@ class DefaultNotificationConversationServiceTest : RobolectricTest() {
         assertThat(shortcuts.first().id).startsWith(A_SESSION_ID_2.value)
     }
 
+    @Test
+    fun `room list refresh repairs pinned-only group and DM icons without adding dynamic shortcuts`() = runTest {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        val group = pinRoom(manager, context, A_SESSION_ID, A_ROOM_ID)
+        val dm = pinRoom(manager, context, A_SESSION_ID, A_ROOM_ID_2)
+        val otherAccount = pinRoom(manager, context, A_SESSION_ID_2, A_ROOM_ID)
+        val similarAccount = pinRoom(manager, context, SessionId("${A_SESSION_ID.value}-other"), A_ROOM_ID)
+        val leftRoom = pinRoom(manager, context, A_SESSION_ID, RoomId("!left:matrix.org"))
+        val requests = mutableListOf<String?>()
+        val client = FakeMatrixClient().apply {
+            getRoomInfoLambda = {
+                if (it == A_ROOM_ID_2) {
+                    Result.success(
+                        aRoomInfo(
+                            id = it,
+                            avatarUrl = "mxc://matrix.org/room-fallback",
+                            isDm = true,
+                            heroes = listOf(MatrixUser(UserId("@friend:matrix.org"), avatarUrl = "mxc://matrix.org/person")),
+                        )
+                    )
+                } else {
+                    Result.success(aRoomInfo(id = it, avatarUrl = "mxc://matrix.org/group"))
+                }
+            }
+        }
+        val bitmapLoader = FakeNotificationBitmapLoader(getRoomBitmapResult = { avatar, _, _ ->
+            requests += avatar.url
+            Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        })
+        val service = createService(context, bitmapLoader = bitmapLoader, matrixClientProvider = FakeMatrixClientProvider { Result.success(client) })
+
+        service.onAvailableRoomsChanged(A_SESSION_ID, setOf(A_ROOM_ID, A_ROOM_ID_2))
+
+        assertThat(requests).containsExactly("mxc://matrix.org/group", "mxc://matrix.org/person")
+        assertThat(manager.pinnedShortcuts.map { it.id }).containsExactly(group, dm, otherAccount, similarAccount, leftRoom)
+        assertThat(manager.pinnedShortcuts.single { it.id == similarAccount }.isEnabled).isTrue()
+        assertThat(manager.dynamicShortcuts).isEmpty()
+        listOf(group, dm).forEach { id ->
+            val shortcut = manager.pinnedShortcuts.single { it.id == id }
+            assertThat(ReflectionHelpers.callInstanceMethod<Icon?>(shortcut, "getIcon")).isNotNull()
+        }
+    }
+
+    @Test
+    fun `PIN privacy prevents all avatar work for existing launcher pins`() = runTest {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        pinRoom(manager, context, A_SESSION_ID, A_ROOM_ID)
+        val lockScreenService = FakeLockScreenService().apply { setIsPinSetup(true) }
+        val provider = FakeMatrixClientProvider { error("PIN-enabled sessions must not load launcher avatars") }
+
+        createService(context, lockScreenService = lockScreenService, matrixClientProvider = provider)
+            .onAvailableRoomsChanged(A_SESSION_ID, setOf(A_ROOM_ID))
+
+        assertThat(manager.pinnedShortcuts).hasSize(1)
+    }
+
+    @Test
+    fun `a failed avatar load keeps the existing icon and does not block another room`() = runTest {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val manager = context.getSystemService(ShortcutManager::class.java)
+        val previous = Icon.createWithBitmap(Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888))
+        val failed = pinRoom(manager, context, A_SESSION_ID, A_ROOM_ID, previous)
+        val repaired = pinRoom(manager, context, A_SESSION_ID, A_ROOM_ID_2)
+        val client = FakeMatrixClient().apply {
+            getRoomInfoLambda = { Result.success(aRoomInfo(id = it, avatarUrl = "mxc://matrix.org/room")) }
+        }
+        val bitmapLoader = FakeNotificationBitmapLoader(getRoomBitmapResult = { avatar, _, _ ->
+            if (avatar.id == A_ROOM_ID.value) null else Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        })
+        createService(context, bitmapLoader = bitmapLoader, matrixClientProvider = FakeMatrixClientProvider { Result.success(client) })
+            .onAvailableRoomsChanged(A_SESSION_ID, setOf(A_ROOM_ID, A_ROOM_ID_2))
+
+        val kept = manager.pinnedShortcuts.single { it.id == failed }
+        val updated = manager.pinnedShortcuts.single { it.id == repaired }
+        assertThat(ReflectionHelpers.callInstanceMethod<Icon?>(kept, "getIcon")).isSameInstanceAs(previous)
+        assertThat(ReflectionHelpers.callInstanceMethod<Icon?>(updated, "getIcon")).isNotNull()
+    }
+
+    private fun pinRoom(
+        manager: ShortcutManager,
+        context: Context,
+        sessionId: SessionId,
+        roomId: RoomId,
+        icon: Icon? = null,
+    ): String {
+        val id = createShortcutId(sessionId, roomId)
+        val shortcut = ShortcutInfo.Builder(context, id)
+            .setShortLabel("Existing shortcut")
+            .setIntent(Intent(Intent.ACTION_VIEW))
+            .apply { icon?.let(::setIcon) }
+            .build()
+        assertThat(manager.requestPinShortcut(shortcut, null)).isTrue()
+        return id
+    }
+
     private fun TestScope.createService(
         context: Context = InstrumentationRegistry.getInstrumentation().context,
         sessionObserver: FakeSessionObserver = FakeSessionObserver(),
         lockScreenService: FakeLockScreenService = FakeLockScreenService(),
-        bitmapLoader: FakeNotificationBitmapLoader = FakeNotificationBitmapLoader(),
+        bitmapLoader: FakeNotificationBitmapLoader = FakeNotificationBitmapLoader(
+            getRoomBitmapResult = { _, _, _ -> Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) }
+        ),
+        matrixClientProvider: FakeMatrixClientProvider = FakeMatrixClientProvider(),
     ) = DefaultNotificationConversationService(
         context = context,
         intentProvider = FakeIntentProvider(),
         bitmapLoader = bitmapLoader,
-        matrixClientProvider = FakeMatrixClientProvider(),
+        matrixClientProvider = matrixClientProvider,
         imageLoaderHolder = FakeImageLoaderHolder(),
         sessionObserver = sessionObserver,
         lockScreenService = lockScreenService,
         coroutineScope = backgroundScope,
+        dispatchers = StandardTestDispatcher(testScheduler).let { CoroutineDispatchers(it, it, it) },
     )
 }

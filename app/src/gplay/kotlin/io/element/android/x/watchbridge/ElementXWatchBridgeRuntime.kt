@@ -314,18 +314,6 @@ object ElementXWatchBridgeRuntime {
             runCatching { roomPort.ensureRoomListLoaded(ROOM_LIST_PAGE_SIZE) }
                 .onFailure { Timber.w(it, "Launcher shortcut room preload failed for session=%s", sessionId.value) }
             roomPort.launcherRecentRooms()
-                .map { rooms ->
-                    rooms
-                        .map { room ->
-                            NotificationConversationShortcutRoom(
-                                roomId = RoomId(room.roomId),
-                                roomName = room.displayName,
-                                roomIsDirect = room.kind == WatchRoomKind.DM,
-                                roomAvatarUrl = room.avatarUri,
-                            )
-                        }
-                }
-                .distinctUntilChanged()
                 .catch { failure -> Timber.w(failure, "Launcher shortcut room updates failed for session=%s", sessionId.value) }
                 .collect { rooms ->
                     graph.notificationConversationService.onRecentRoomsChanged(sessionId, rooms)
@@ -435,9 +423,25 @@ private class MatrixRoomListWatchPort(
         .map { summaries -> summaries.toWatchRooms { joinedRoom(it) } }
         .distinctUntilChanged()
 
-    fun launcherRecentRooms(): Flow<List<WatchFavoriteRoom>> = roomList.summaries
+    fun launcherRecentRooms(): Flow<List<NotificationConversationShortcutRoom>> = roomList.summaries
         .onEach { summaries -> subscribeToVisibleRooms(summaries, ROOM_LIST_PAGE_SIZE) }
-        .map { summaries -> summaries.toWatchRoomsInRoomListOrder { joinedRoom(it) } }
+        .map { summaries ->
+            summaries.filter { it.isWatchVisibleRoom() }.map { summary ->
+                val info = summary.info
+                // The phone's image loader authenticates Matrix media; the watch's HTTP thumbnail URI cannot.
+                val avatarUrl = if (info.isDm) {
+                    joinedRoom(summary.roomId.value)?.watchAvatarData()?.url ?: info.watchAvatarData().url
+                } else {
+                    info.avatarUrl
+                }
+                NotificationConversationShortcutRoom(
+                    roomId = summary.roomId,
+                    roomName = info.name ?: info.canonicalAlias?.value,
+                    roomIsDirect = info.isDm,
+                    roomAvatarUrl = avatarUrl,
+                )
+            }
+        }
         .distinctUntilChanged()
 
     override suspend fun ensureRoomListLoaded(minimumCount: Int) {
@@ -781,11 +785,6 @@ private suspend fun List<RoomSummary>.toWatchRooms(resolveJoinedRoom: suspend (S
         }
     }
     return favorites + recents
-}
-
-private suspend fun List<RoomSummary>.toWatchRoomsInRoomListOrder(resolveJoinedRoom: suspend (String) -> JoinedRoom?): List<WatchFavoriteRoom> {
-    return filter { it.isWatchVisibleRoom() }
-        .map { summary -> summary.toWatchRoom(resolveJoinedRoom) }
 }
 
 private fun List<MatrixTimelineItem>.findPlayableAudioMessage(eventId: String): PlayableAudioMessage? {

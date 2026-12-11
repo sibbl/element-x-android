@@ -15,6 +15,6 @@ import io.element.android.libraries.matrix.api.core.SessionId
 internal fun createShortcutId(sessionId: SessionId, roomId: RoomId) = "$sessionId-$roomId"
 
 internal fun Iterable<ShortcutInfoCompat>.filterBySession(sessionId: SessionId): Iterable<ShortcutInfoCompat> {
-    val prefix = "$sessionId-"
+    val prefix = "$sessionId-!"
     return filter { it.id.startsWith(prefix) }
 }
