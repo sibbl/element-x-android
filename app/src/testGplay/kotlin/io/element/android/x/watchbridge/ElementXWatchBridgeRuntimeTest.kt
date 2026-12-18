@@ -19,6 +19,7 @@ import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.core.ProgressCallback
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.matrix.api.media.MediaSource
@@ -116,7 +117,7 @@ class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
     fun `watch avatar loading normalizes large source and fits data layer payload limit`() = runTest {
         val sourceBytes = createImageBytes(width = 2_048, height = 1_536)
         val mediaLoader = object : MatrixMediaLoader {
-            override suspend fun loadMediaContent(source: MediaSource): Result<ByteArray> = Result.success(sourceBytes)
+            override suspend fun loadMediaContent(source: MediaSource, progressCallback: ProgressCallback?): Result<ByteArray> = Result.success(sourceBytes)
 
             override suspend fun loadMediaThumbnail(source: MediaSource, width: Long, height: Long): Result<ByteArray> =
                 Result.failure(IllegalStateException("thumbnail unavailable"))
@@ -126,6 +127,7 @@ class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
                 mimeType: String?,
                 filename: String?,
                 useCache: Boolean,
+                progressCallback: ProgressCallback?,
             ): Result<MediaFile> = error("unused in test")
         }
 
@@ -517,7 +519,7 @@ class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
                     .setBody(Buffer().write(imageBytes)),
             )
             val mediaLoader = object : MatrixMediaLoader {
-                override suspend fun loadMediaContent(source: MediaSource): Result<ByteArray> = runCatching {
+                override suspend fun loadMediaContent(source: MediaSource, progressCallback: ProgressCallback?): Result<ByteArray> = runCatching {
                     URL(source.safeUrl).openStream().use { it.readBytes() }
                 }
 
@@ -529,6 +531,7 @@ class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
                     mimeType: String?,
                     filename: String?,
                     useCache: Boolean,
+                    progressCallback: ProgressCallback?,
                 ): Result<MediaFile> = error("unused in test")
             }
 
@@ -559,7 +562,7 @@ class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
             var requestedThumbnailCount = 0
             val loadedSources = mutableListOf<String>()
 
-            override suspend fun loadMediaContent(source: MediaSource): Result<ByteArray> = runCatching {
+            override suspend fun loadMediaContent(source: MediaSource, progressCallback: ProgressCallback?): Result<ByteArray> = runCatching {
                 loadedSources += source.safeUrl
                 when (source.safeUrl) {
                     "mxc://server/thumb" -> thumbnailBytes
@@ -578,6 +581,7 @@ class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
                 mimeType: String?,
                 filename: String?,
                 useCache: Boolean,
+                progressCallback: ProgressCallback?,
             ): Result<MediaFile> = error("unused in test")
         }
 
