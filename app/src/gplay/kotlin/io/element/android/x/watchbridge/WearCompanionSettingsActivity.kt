@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -854,7 +855,8 @@ private fun WearCompanionAddConversationDialog(
     onDismissRequest: () -> Unit,
     onSubmit: (WatchFavoriteRoom) -> Unit,
 ) {
-    var searchQuery by remember { mutableStateOf("") }
+    val searchState = remember { TextFieldState() }
+    val searchQuery = searchState.text.toString()
     var selectedRoomId by remember { mutableStateOf<String?>(null) }
     val filteredRooms = remember(rooms, searchQuery) {
         rooms.filter { it.matchesSearch(searchQuery) }
@@ -876,8 +878,7 @@ private fun WearCompanionAddConversationDialog(
                 item {
                     TextFieldListItem(
                         placeholder = commonStrings.searchLabel,
-                        text = searchQuery,
-                        onTextChange = { searchQuery = it },
+                        state = searchState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag(WEAR_COMPANION_ADD_CONVERSATION_SEARCH_TAG),
@@ -923,8 +924,7 @@ private fun WearCompanionAddConversationDialog(
         Column {
             TextFieldListItem(
                 placeholder = commonStrings.searchLabel,
-                text = searchQuery,
-                onTextChange = { searchQuery = it },
+                state = searchState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(WEAR_COMPANION_ADD_CONVERSATION_SEARCH_TAG),
@@ -1373,8 +1373,8 @@ private fun WearCompanionCustomPatternDialog(
     onSubmit: (String) -> Unit,
     onSendTest: (String) -> Unit,
 ) {
-    var patternText by remember(roomTitle, initialPattern) { mutableStateOf(initialPattern) }
-    val trimmedPattern = patternText.trim()
+    val patternState = remember(roomTitle, initialPattern) { TextFieldState(initialText = initialPattern) }
+    val trimmedPattern = patternState.text.toString().trim()
     val isValidPattern = trimmedPattern.isNotBlank() &&
         parseCustomWatchNotificationVibrationPattern(trimmedPattern) != null
     val error = when {
@@ -1397,8 +1397,7 @@ private fun WearCompanionCustomPatternDialog(
                 item {
                     TextFieldListItem(
                         placeholder = strings.customPatternDescription,
-                        text = patternText,
-                        onTextChange = { patternText = it },
+                        state = patternState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag(WEAR_COMPANION_CUSTOM_PATTERN_INPUT_TAG),
@@ -1427,8 +1426,7 @@ private fun WearCompanionCustomPatternDialog(
         Column {
             TextFieldListItem(
                 placeholder = strings.customPatternDescription,
-                text = patternText,
-                onTextChange = { patternText = it },
+                state = patternState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(WEAR_COMPANION_CUSTOM_PATTERN_INPUT_TAG),
