@@ -15,16 +15,22 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.eventformatter.api.TimelineEventFormatter
+import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.EventId
+import io.element.android.libraries.matrix.api.core.ProgressCallback
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.UserId
-import io.element.android.libraries.matrix.api.core.ProgressCallback
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.media.MediaUploadHandler
+import io.element.android.libraries.matrix.api.room.CurrentUserMembership
+import io.element.android.libraries.matrix.api.room.JoinedRoom
+import io.element.android.libraries.matrix.api.roomlist.RoomList
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
+import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.EmbeddedEventInfo
 import io.element.android.libraries.matrix.api.timeline.item.EventThreadInfo
 import io.element.android.libraries.matrix.api.timeline.item.ThreadSummary
@@ -43,14 +49,20 @@ import io.element.android.libraries.matrix.api.timeline.item.event.VoiceMessageT
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.test.AN_AVATAR_URL
 import io.element.android.libraries.matrix.test.A_ROOM_ID
+import io.element.android.libraries.matrix.test.A_ROOM_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.A_USER_ID_2
 import io.element.android.libraries.matrix.test.A_USER_NAME
+import io.element.android.libraries.matrix.test.FakeMatrixClient
+import io.element.android.libraries.matrix.test.media.FakeMatrixMediaLoader
 import io.element.android.libraries.matrix.test.media.aMediaSource
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
 import io.element.android.libraries.matrix.test.room.aRoomMember
+import io.element.android.libraries.matrix.test.room.aRoomSummary
+import io.element.android.libraries.matrix.test.roomlist.FakeDynamicRoomList
+import io.element.android.libraries.matrix.test.roomlist.FakeRoomListService
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
 import io.element.android.libraries.matrix.test.timeline.aMessageContent
 import io.element.android.libraries.matrix.test.timeline.aProfileDetails
@@ -62,8 +74,16 @@ import io.element.android.watchbridge.contract.WatchSync
 import io.element.android.watchbridge.contract.WatchSyncEnvelope
 import io.element.android.watchbridge.contract.WatchTimelineItem
 import io.element.android.watchbridge.contract.WatchVoiceDraft
+import io.mockk.mockk
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
@@ -112,6 +132,208 @@ class ElementXWatchBridgeRuntimeTest : RobolectricTest() {
         assertThat(result.id).isEqualTo(A_USER_ID.value)
         assertThat(result.url).isEqualTo(directAvatarUrl)
     }
+
+    @Test
+    fun `watch list, launcher shortcuts and thumbnails use room summaries without creating timelines`() = runTest {
+        val hero = MatrixUser(A_USER_ID_2, A_USER_NAME, "mxc://server/dm")
+        val dm = aRoomInfo(id = A_ROOM_ID, isDm = true, avatarUrl = null, heroes = listOf(hero))
+        val group = aRoomInfo(id = A_ROOM_ID_2, avatarUrl = "mxc://server/group", isFavorite = true)
+        val rooms = FakeDynamicRoomList().apply {
+            summaries.value = listOf(aRoomSummary(info = dm), aRoomSummary(info = group))
+        }
+        val sources = mutableListOf<String>()
+        val loader = object : MatrixMediaLoader by FakeMatrixMediaLoader() {
+            override suspend fun loadMediaThumbnail(source: MediaSource, width: Long, height: Long): Result<ByteArray> {
+                sources.add(source.safeUrl)
+                return Result.success(createImageBytes(64, 64))
+            }
+        }
+        val fake = FakeMatrixClient(roomListService = FakeRoomListService(createRoomListLambda = { rooms }), matrixMediaLoader = loader)
+        val client = object : MatrixClient by fake {
+            override suspend fun getJoinedRoom(roomId: RoomId) = error("Avatar lookup must not open a timeline")
+            override suspend fun getRoom(roomId: RoomId) = error("Avatar is already in the room summary")
+        }
+        val port = aWatchPort(client)
+        val favorites = port.favorites().first()
+        assertThat(favorites.map { it.roomId }).containsExactly(group.id.value, dm.id.value).inOrder()
+        assertThat(favorites.last().avatarUri).contains("/server/dm?")
+        val shortcuts = port.launcherRecentRooms().first()
+        assertThat(shortcuts.map { it.roomAvatarUrl }).containsExactly(hero.avatarUrl, group.avatarUrl).inOrder()
+        favorites.forEach { assertThat(port.roomAvatarThumbnail(it.roomId).getOrThrow()).isNotNull() }
+        assertThat(sources).containsExactly(group.avatarUrl, hero.avatarUrl).inOrder()
+    }
+
+    @Test
+    fun `a missing DM avatar uses a temporary room without a timeline and closes it`() = runTest {
+        val dm = aRoomInfo(isDm = true, avatarUrl = null, heroes = emptyList())
+        val rooms = FakeDynamicRoomList().apply { summaries.value = listOf(aRoomSummary(info = dm)) }
+        val baseRoom = FakeBaseRoom(
+            initialRoomInfo = dm,
+            getDirectRoomMemberResult = { aRoomMember(userId = A_USER_ID_2, avatarUrl = AN_AVATAR_URL) },
+        )
+        val fake = FakeMatrixClient(roomListService = FakeRoomListService(createRoomListLambda = { rooms })).apply {
+            givenGetRoomResult(dm.id, baseRoom)
+        }
+        val client = object : MatrixClient by fake {
+            override suspend fun getJoinedRoom(roomId: RoomId) = error("DM avatar lookup must not open a timeline")
+        }
+
+        assertThat(aWatchPort(client).launcherRecentRooms().first().single().roomAvatarUrl).isEqualTo(AN_AVATAR_URL)
+        baseRoom.assertDestroyed()
+    }
+
+    @Test
+    fun `updated previews do not replace the phone sync subscription for the same visible rooms`() = runTest {
+        val group = aRoomSummary(info = aRoomInfo(id = A_ROOM_ID))
+        val other = aRoomSummary(info = aRoomInfo(id = A_ROOM_ID_2))
+        val rooms = FakeDynamicRoomList().apply {
+            summaries.value = listOf(group, other)
+            loadingState.value = RoomList.LoadingState.Loaded(2)
+        }
+        val calls = mutableListOf<List<RoomId>>()
+        val service = FakeRoomListService(
+            createRoomListLambda = { rooms },
+            subscribeToVisibleRoomsLambda = { calls.add(it) },
+        )
+        val port = aWatchPort(FakeMatrixClient(roomListService = service))
+
+        port.ensureRoomListLoaded(30)
+        port.favorites().first()
+        port.launcherRecentRooms().first()
+        rooms.summaries.value = listOf(other.copy(info = other.info.copy(numUnreadMessages = 3)), group)
+        assertThat(port.favorites().first().first().unreadCount).isEqualTo(3)
+        rooms.summaries.value = listOf(other)
+        port.favorites().first()
+
+        assertThat(calls).containsExactly(listOf(group.roomId, other.roomId), listOf(other.roomId)).inOrder()
+    }
+
+    @Test
+    fun `thumbnail requests outside the current page respect membership without opening a timeline`() = runTest {
+        val fake = FakeMatrixClient()
+        val client = object : MatrixClient by fake {
+            override suspend fun getJoinedRoom(roomId: RoomId) = error("Thumbnails must not open timelines")
+            override suspend fun getRoomInfo(roomId: RoomId) = Result.success(
+                if (roomId == A_ROOM_ID) aRoomInfo(avatarUrl = null) else aRoomInfo(id = roomId, currentUserMembership = CurrentUserMembership.LEFT)
+            )
+        }
+        val port = aWatchPort(client)
+        assertThat(port.roomAvatarThumbnail(A_ROOM_ID.value).getOrThrow()).isNull()
+        assertThat(port.roomAvatarThumbnail(A_ROOM_ID_2.value).exceptionOrNull()).isInstanceOf(NoSuchElementException::class.java)
+    }
+
+    @Test
+    fun `room summary owns no live timeline`() = runTest {
+        val base = FakeBaseRoom(initialRoomInfo = aRoomInfo(isFavorite = true))
+        val fake = FakeMatrixClient().apply { givenGetRoomResult(A_ROOM_ID, base) }
+        val client = object : MatrixClient by fake {
+            override suspend fun getJoinedRoom(roomId: RoomId) = error("Room summary must not open a timeline")
+        }
+
+        val summary = requireNotNull(aWatchPort(client).roomSummary(A_ROOM_ID.value))
+
+        assertThat(summary.isFavorite).isTrue()
+        assertThat(summary.timelineVersion).isEqualTo(0L)
+        base.assertDestroyed()
+    }
+
+    @Test
+    fun `a watch reaction keeps the shared room open after the room and thread collectors stop`() = runTest {
+        val reactionStarted = CompletableDeferred<Unit>()
+        val finishReaction = CompletableDeferred<Unit>()
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(subscribeToSyncLambda = {}, getMembersResult = { Result.success(emptyList()) }),
+            liveTimeline = object : Timeline by FakeTimeline() {
+                override suspend fun toggleReaction(emoji: String, eventOrTransactionId: EventOrTransactionId): Result<Boolean> {
+                    reactionStarted.complete(Unit)
+                    finishReaction.await()
+                    return Result.success(true)
+                }
+            },
+            createTimelineResult = { Result.success(FakeTimeline()) },
+        )
+        var opened = 0
+        var closed = 0
+        val client = object : MatrixClient by FakeMatrixClient() {
+            override suspend fun getJoinedRoom(roomId: RoomId): JoinedRoom {
+                opened++
+                yield()
+                return object : JoinedRoom by room {
+                    override fun close() {
+                        closed++
+                        room.close()
+                    }
+                }
+            }
+        }
+        val port = aWatchPort(client)
+        val roomReady = CompletableDeferred<Unit>()
+        val threadReady = CompletableDeferred<Unit>()
+        val roomJob = launch { port.roomTimeline(A_ROOM_ID.value, 10).collect { roomReady.complete(Unit) } }
+        val threadJob = launch { port.threadTimeline(A_ROOM_ID.value, "\$root", null, 10).collect { threadReady.complete(Unit) } }
+        roomReady.await()
+        threadReady.await()
+        val reaction = launch { port.sendReaction(A_ROOM_ID.value, "\$event", "👍").getOrThrow() }
+        reactionStarted.await()
+
+        assertThat(opened).isEqualTo(1)
+        roomJob.cancelAndJoin()
+        assertThat(closed).isEqualTo(0)
+        threadJob.cancelAndJoin()
+        assertThat(closed).isEqualTo(0)
+        finishReaction.complete(Unit)
+        reaction.join()
+        assertThat(closed).isEqualTo(1)
+        room.baseRoom.assertDestroyed()
+    }
+
+    @Test
+    fun `a watch command releases its room on failure`() = runTest {
+        val timeline = FakeTimeline().apply {
+            toggleReactionLambda = { _, _ -> Result.failure(IllegalStateException()) }
+        }
+        val room = FakeJoinedRoom(liveTimeline = timeline)
+        val client = FakeMatrixClient().apply { givenGetRoomResult(A_ROOM_ID, room) }
+        val result = aWatchPort(client).sendReaction(A_ROOM_ID.value, "\$event", "👍")
+
+        assertThat(result.isFailure).isTrue()
+        room.baseRoom.assertDestroyed()
+    }
+
+    @Test
+    fun `closing a watch room does not wait for a different room to open`() = runTest {
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(subscribeToSyncLambda = {}, getMembersResult = { Result.success(emptyList()) }),
+            createTimelineResult = { Result.success(FakeTimeline()) },
+        )
+        val slowRoomRequested = CompletableDeferred<Unit>()
+        val client = object : MatrixClient by FakeMatrixClient() {
+            override suspend fun getJoinedRoom(roomId: RoomId): JoinedRoom {
+                if (roomId == A_ROOM_ID) return room
+                slowRoomRequested.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val port = aWatchPort(client)
+        val ready = CompletableDeferred<Unit>()
+        val first = launch { port.roomTimeline(A_ROOM_ID.value, 10).collect { ready.complete(Unit) } }
+        ready.await()
+        val second = launch { port.roomTimeline(A_ROOM_ID_2.value, 10).collect {} }
+        slowRoomRequested.await()
+
+        val closed = withTimeoutOrNull(1_000) { first.cancelAndJoin() }
+        second.cancelAndJoin()
+
+        assertThat(closed).isNotNull()
+        room.baseRoom.assertDestroyed()
+    }
+
+    private fun aWatchPort(client: MatrixClient) = MatrixRoomListWatchPort(
+        context = ApplicationProvider.getApplicationContext(),
+        client = client,
+        notificationCleaner = mockk(),
+        timelineEventFormatter = aTimelineEventFormatter(),
+    )
 
     @Test
     fun `watch avatar loading normalizes large source and fits data layer payload limit`() = runTest {

@@ -16,6 +16,7 @@ import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.Wearable
 import io.element.android.libraries.androidutils.bitmap.calculateInSampleSize
 import io.element.android.libraries.androidutils.bitmap.resizeToMax
+import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.di.DependencyInjectionGraphOwner
 import io.element.android.libraries.eventformatter.api.TimelineEventFormatter
@@ -28,6 +29,7 @@ import io.element.android.libraries.matrix.api.media.AudioInfo
 import io.element.android.libraries.matrix.api.media.ImageInfo
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaSource
+import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.CreateTimelineParams
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
 import io.element.android.libraries.matrix.api.room.JoinedRoom
@@ -97,6 +99,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -404,7 +407,7 @@ object ElementXWatchBridgeRuntime {
     }
 }
 
-private class MatrixRoomListWatchPort(
+internal class MatrixRoomListWatchPort(
     private val context: Context,
     internal val client: MatrixClient,
     private val notificationCleaner: NotificationCleaner,
@@ -415,30 +418,34 @@ private class MatrixRoomListWatchPort(
         source = RoomList.Source.All,
         coroutineScope = client.sessionCoroutineScope,
     )
-    private val joinedRooms = ConcurrentHashMap<String, JoinedRoom>()
+    private val joinedRooms = mutableMapOf<String, ActiveRoom>()
+    private val visibleRoomsMutex = Mutex()
+    private var lastVisibleRoomIds = emptySet<RoomId>()
     private val mediaSourcesByRoom = ConcurrentHashMap<String, ConcurrentHashMap<String, MediaPreviewSourceRef>>()
+
+    private class ActiveRoom {
+        val openMutex = Mutex()
+        var users = 0
+
+        @Volatile
+        var room: JoinedRoom? = null
+    }
 
     override fun favorites(): Flow<List<WatchFavoriteRoom>> = roomList.summaries
         .onEach { summaries -> subscribeToVisibleRooms(summaries, ROOM_LIST_PAGE_SIZE) }
-        .map { summaries -> summaries.toWatchRooms { joinedRoom(it) } }
+        .map { summaries -> summaries.toWatchRooms(::watchAvatarUrl) }
         .distinctUntilChanged()
 
     fun launcherRecentRooms(): Flow<List<NotificationConversationShortcutRoom>> = roomList.summaries
-        .onEach { summaries -> subscribeToVisibleRooms(summaries, ROOM_LIST_PAGE_SIZE) }
         .map { summaries ->
             summaries.filter { it.isWatchVisibleRoom() }.map { summary ->
                 val info = summary.info
                 // The phone's image loader authenticates Matrix media; the watch's HTTP thumbnail URI cannot.
-                val avatarUrl = if (info.isDm) {
-                    joinedRoom(summary.roomId.value)?.watchAvatarData()?.url ?: info.watchAvatarData().url
-                } else {
-                    info.avatarUrl
-                }
                 NotificationConversationShortcutRoom(
                     roomId = summary.roomId,
                     roomName = info.name ?: info.canonicalAlias?.value,
                     roomIsDirect = info.isDm,
-                    roomAvatarUrl = avatarUrl,
+                    roomAvatarUrl = watchAvatarUrl(info),
                 )
             }
         }
@@ -458,31 +465,30 @@ private class MatrixRoomListWatchPort(
         subscribeToVisibleRooms(currentSummaries(), target)
     }
 
-    override suspend fun roomSummary(roomId: String): WatchRoomSummary? {
-        val room = joinedRoom(roomId) ?: return null
+    override suspend fun roomSummary(roomId: String): WatchRoomSummary? = client.getRoom(RoomId(roomId))?.use { room ->
         val info = room.info()
-        return WatchRoomSummary(
+        if (info.currentUserMembership != CurrentUserMembership.JOINED) return null
+        WatchRoomSummary(
             roomId = roomId,
             displayName = info.name ?: info.canonicalAlias?.value ?: roomId,
             avatarUri = room.watchAvatarUri(),
             kind = info.watchKind(),
             isEncrypted = info.isEncrypted == true,
             canSendMessages = true,
-            timelineVersion = room.syncUpdateFlow.value,
+            // The sync counter starts at zero when the watch starts collecting a new timeline.
+            timelineVersion = synchronized(joinedRooms) { joinedRooms[roomId]?.room?.syncUpdateFlow?.value ?: 0L },
             lastSyncTsMs = System.currentTimeMillis(),
             topic = info.topic,
             isFavorite = info.isFavorite,
         )
     }
 
-    override fun roomTimeline(roomId: String, limit: Int): Flow<List<WatchTimelineItem>> = flow {
-        val room = joinedRoom(roomId) ?: return@flow
-        room.subscribeToSync()
+    override fun roomTimeline(roomId: String, limit: Int): Flow<List<WatchTimelineItem>> = roomFlow(roomId) { room ->
         val timeline = room.liveTimeline
-        val pinnedTimeline = room.createTimeline(CreateTimelineParams.PinnedOnly).getOrNull()
         val initiallyResolvedReactionSenderNames = room.getMembers(limit = MAX_WATCH_REACTION_MEMBERS)
             .getOrDefault(emptyList())
             .toWatchReactionSenderNames()
+        val pinnedTimeline = room.createTimeline(CreateTimelineParams.PinnedOnly).getOrNull()
         coroutineScope {
             // Backward pagination can be slow for encrypted / media-heavy rooms; do it alongside
             // the live projection so the watch gets the current slice without waiting for it.
@@ -537,12 +543,16 @@ private class MatrixRoomListWatchPort(
         )
     }
 
-    override fun threadTimeline(roomId: String, threadRootEventId: String, targetEventId: String?, limit: Int): Flow<List<WatchThreadItem>> = flow {
-        val room = joinedRoom(roomId) ?: return@flow
-        val timeline = room.createTimeline(CreateTimelineParams.Threaded(ThreadId(threadRootEventId))).getOrNull() ?: return@flow
+    override fun threadTimeline(
+        roomId: String,
+        threadRootEventId: String,
+        targetEventId: String?,
+        limit: Int,
+    ): Flow<List<WatchThreadItem>> = roomFlow(roomId) { room ->
         val initiallyResolvedReactionSenderNames = room.getMembers(limit = MAX_WATCH_REACTION_MEMBERS)
             .getOrDefault(emptyList())
             .toWatchReactionSenderNames()
+        val timeline = room.createTimeline(CreateTimelineParams.Threaded(ThreadId(threadRootEventId))).getOrNull() ?: return@roomFlow
         try {
             coroutineScope {
                 val paginationJob = launch {
@@ -579,9 +589,8 @@ private class MatrixRoomListWatchPort(
         threadRootEventId: String?,
         inReplyToEventId: String?,
         text: String,
-    ): Result<String> {
-        val room = joinedRoom(roomId) ?: return Result.failure(NoSuchElementException("room not found"))
-        return if (threadRootEventId == null) {
+    ): Result<String> = roomAction(roomId) { room ->
+        if (threadRootEventId == null) {
             if (inReplyToEventId == null) {
                 room.liveTimeline.sendMessage(text, htmlBody = null, intentionalMentions = emptyList()).map { "" }
             } else {
@@ -611,14 +620,12 @@ private class MatrixRoomListWatchPort(
         }
     }
 
-    override suspend fun sendReaction(roomId: String, eventId: String, reactionKey: String): Result<Unit> {
-        val room = joinedRoom(roomId) ?: return Result.failure(NoSuchElementException("room not found"))
-        return room.liveTimeline.toggleReaction(reactionKey, EventId(eventId).toEventOrTransactionId()).map { }
+    override suspend fun sendReaction(roomId: String, eventId: String, reactionKey: String): Result<Unit> = roomAction(roomId) { room ->
+        room.liveTimeline.toggleReaction(reactionKey, EventId(eventId).toEventOrTransactionId()).map { }
     }
 
-    override suspend fun sendVoiceMessage(draft: WatchVoiceDraft, audioBytes: ByteArray): Result<String> {
-        val room = joinedRoom(draft.roomId) ?: return Result.failure(NoSuchElementException("room not found"))
-        return sendWatchVoiceMessage(
+    override suspend fun sendVoiceMessage(draft: WatchVoiceDraft, audioBytes: ByteArray): Result<String> = roomAction(draft.roomId) { room ->
+        sendWatchVoiceMessage(
             context = context,
             room = room,
             draft = draft,
@@ -626,22 +633,25 @@ private class MatrixRoomListWatchPort(
         )
     }
 
-    override suspend fun playbackDescriptor(roomId: String, eventId: String, threadRootEventId: String?): Result<WatchPlaybackDescriptor> {
-        val room = joinedRoom(roomId) ?: return Result.failure(NoSuchElementException("room not found"))
+    override suspend fun playbackDescriptor(
+        roomId: String,
+        eventId: String,
+        threadRootEventId: String?,
+    ): Result<WatchPlaybackDescriptor> = roomAction(roomId) { room ->
         val timeline = if (threadRootEventId == null) {
             room.liveTimeline
         } else {
             room.createTimeline(CreateTimelineParams.Threaded(ThreadId(threadRootEventId))).getOrThrow()
         }
-        return try {
+        try {
             val audio = withTimeoutOrNull(5_000.milliseconds) {
                 timeline.timelineItems
                     .mapNotNull { items -> items.findPlayableAudioMessage(eventId) }
                     .first()
-            } ?: return Result.failure(NoSuchElementException("audio event not found"))
+            } ?: return@roomAction Result.failure(NoSuchElementException("audio event not found"))
             val declaredSize = audio.info?.size
             if (declaredSize != null && declaredSize > MAX_WATCH_PLAYBACK_BYTES) {
-                return Result.failure(IllegalArgumentException("audio message is too large for watch playback"))
+                return@roomAction Result.failure(IllegalArgumentException("audio message is too large for watch playback"))
             }
             client.matrixMediaLoader.loadMediaContent(audio.source).mapCatching { bytes ->
                 require(bytes.size <= MAX_WATCH_PLAYBACK_BYTES) { "audio message is too large for watch playback" }
@@ -662,24 +672,37 @@ private class MatrixRoomListWatchPort(
     }
 
     override suspend fun roomAvatarThumbnail(roomId: String): Result<ByteArray?> {
-        val room = joinedRoom(roomId) ?: return Result.failure(NoSuchElementException("room not found"))
-        val avatarUrl = room.watchAvatarData().url ?: return Result.success(null)
+        val info = currentSummaries().firstOrNull { it.roomId.value == roomId }?.info
+            ?: client.getRoomInfo(RoomId(roomId)).getOrNull()
+        if (info == null || info.currentUserMembership != CurrentUserMembership.JOINED) {
+            return Result.failure(NoSuchElementException("room not found"))
+        }
+        val avatarUrl = watchAvatarUrl(info) ?: return Result.success(null)
         return loadWatchAvatarBytes(client.matrixMediaLoader, avatarUrl)
+    }
+
+    // Opening a JoinedRoom for an avatar builds a live timeline and keeps its history in memory.
+    private suspend fun watchAvatarUrl(info: RoomInfo): String? {
+        if (!info.isDm) return info.avatarUrl
+        return info.heroes.singleOrNull()?.takeUnless { it.userId == client.sessionId }?.avatarUrl
+            ?: client.getRoom(info.id)?.use { it.getDirectRoomMember()?.avatarUrl }
+            ?: info.avatarUrl
     }
 
     override suspend fun markAsRead(roomId: String, eventId: String, threadRootEventId: String?): Result<Unit> {
         val matrixRoomId = RoomId(roomId)
         val threadId = threadRootEventId?.let(::ThreadId)
         clearPhoneMessageNotification(roomId = matrixRoomId, threadId = threadId)
-        val room = joinedRoom(roomId) ?: return Result.failure(NoSuchElementException("room not found"))
-        return if (threadId == null) {
-            room.liveTimeline.sendReadReceipt(EventId(eventId), ReceiptType.READ_PRIVATE)
-        } else {
-            val timeline = room.createTimeline(CreateTimelineParams.Threaded(threadId)).getOrThrow()
-            try {
-                timeline.sendReadReceipt(EventId(eventId), ReceiptType.READ_PRIVATE)
-            } finally {
-                timeline.close()
+        return roomAction(roomId) { room ->
+            if (threadId == null) {
+                room.liveTimeline.sendReadReceipt(EventId(eventId), ReceiptType.READ_PRIVATE)
+            } else {
+                val timeline = room.createTimeline(CreateTimelineParams.Threaded(threadId)).getOrThrow()
+                try {
+                    timeline.sendReadReceipt(EventId(eventId), ReceiptType.READ_PRIVATE)
+                } finally {
+                    timeline.close()
+                }
             }
         }
     }
@@ -692,11 +715,35 @@ private class MatrixRoomListWatchPort(
         }
     }
 
-    private suspend fun joinedRoom(roomId: String): JoinedRoom? {
-        joinedRooms[roomId]?.let { return it }
-        return client.getJoinedRoom(RoomId(roomId))?.also { room ->
-            joinedRooms[roomId] = room
+    private fun <T> roomFlow(roomId: String, collect: suspend FlowCollector<T>.(JoinedRoom) -> Unit): Flow<T> = flow {
+        withJoinedRoom(roomId) { room ->
             room.subscribeToSync()
+            collect(room)
+        }
+    }
+
+    private suspend fun <T> roomAction(roomId: String, action: suspend (JoinedRoom) -> Result<T>): Result<T> {
+        return withJoinedRoom(roomId, action) ?: Result.failure(NoSuchElementException("room not found"))
+    }
+
+    // Share an active timeline across a room, its threads and in-flight commands. Keeping it after
+    // the last user leaves prevents the SDK from trimming the room's event cache.
+    private suspend fun <T> withJoinedRoom(roomId: String, block: suspend (JoinedRoom) -> T): T? {
+        val active = synchronized(joinedRooms) {
+            joinedRooms.getOrPut(roomId, ::ActiveRoom).also { it.users++ }
+        }
+        try {
+            // Keep the map lock free so an unrelated room can be released during this suspension.
+            val room = active.openMutex.withLock {
+                active.room ?: client.getJoinedRoom(RoomId(roomId))?.also { active.room = it }
+            } ?: return null
+            return block(room)
+        } finally {
+            val unused = synchronized(joinedRooms) {
+                active.users--
+                if (active.users == 0) joinedRooms.remove(roomId) else null
+            }
+            unused?.room?.close()
         }
     }
 
@@ -714,9 +761,15 @@ private class MatrixRoomListWatchPort(
             .filter { it.isWatchVisibleRoom() }
             .take(count)
             .map { it.roomId }
-            .toList()
-        runCatching { client.roomListService.subscribeToVisibleRooms(roomIds) }
-            .onFailure { Timber.w(it, "WatchBridge visible room subscription failed") }
+            .toSet()
+        // This replaces the session's subscription, which the foreground chat may have changed.
+        // A new preview or a reordered list does not require the bridge to set it again.
+        visibleRoomsMutex.withLock {
+            if (roomIds == lastVisibleRoomIds) return
+            runCatchingExceptions { client.roomListService.subscribeToVisibleRooms(roomIds.toList()) }
+                .onSuccess { lastVisibleRoomIds = roomIds }
+                .onFailure { Timber.w(it, "WatchBridge visible room subscription failed") }
+        }
     }
 
     private fun mediaSourcesForRoom(roomId: String): ConcurrentHashMap<String, MediaPreviewSourceRef> =
@@ -772,12 +825,12 @@ internal suspend fun sendWatchVoiceMessage(
     )
 }
 
-private suspend fun List<RoomSummary>.toWatchRooms(resolveJoinedRoom: suspend (String) -> JoinedRoom?): List<WatchFavoriteRoom> {
+private suspend fun List<RoomSummary>.toWatchRooms(avatarUrl: suspend (RoomInfo) -> String?): List<WatchFavoriteRoom> {
     val rooms = filter { it.isWatchVisibleRoom() }
     val favorites = mutableListOf<WatchFavoriteRoom>()
     val recents = mutableListOf<WatchFavoriteRoom>()
     rooms.forEach { summary ->
-        val projected = summary.toWatchRoom(resolveJoinedRoom)
+        val projected = summary.toWatchRoom(avatarUrl(summary.info))
         if (summary.info.isFavorite) {
             favorites += projected
         } else {
@@ -800,16 +853,12 @@ private fun RoomSummary.isWatchVisibleRoom(): Boolean {
     return info.currentUserMembership == CurrentUserMembership.JOINED && !info.isSpace
 }
 
-private suspend fun RoomSummary.toWatchRoom(resolveJoinedRoom: suspend (String) -> JoinedRoom?): WatchFavoriteRoom {
+private fun RoomSummary.toWatchRoom(avatarUrl: String?): WatchFavoriteRoom {
     val unreadCount = max(info.numUnreadMessages, info.numUnreadNotifications).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    val avatarUri = when {
-        info.isDm -> resolveJoinedRoom(roomId.value)?.watchAvatarUri() ?: info.watchAvatarUri()
-        else -> info.watchAvatarUri()
-    }
     return WatchFavoriteRoom(
         roomId = roomId.value,
         displayName = info.name ?: info.canonicalAlias?.value ?: roomId.value,
-        avatarUri = avatarUri,
+        avatarUri = avatarUrl?.mxcToHttpThumbnail(64),
         kind = info.watchKind(),
         unreadCount = unreadCount,
         hasMentions = info.numUnreadMentions > 0,
@@ -1222,9 +1271,7 @@ internal fun RoomInfo.watchAvatarData() = if (avatarUrl == null && heroes.isNotE
     getAvatarData(AvatarSize.RoomListItem)
 }
 
-private fun RoomInfo.watchAvatarUri(): String? = watchAvatarData().url?.mxcToHttpThumbnail(64)
-
-internal suspend fun JoinedRoom.watchAvatarData() = info().let { roomInfo ->
+internal suspend fun BaseRoom.watchAvatarData() = info().let { roomInfo ->
     if (roomInfo.isDm) {
         getDirectRoomMember()
             ?.getAvatarData(AvatarSize.UserListItem)
@@ -1235,7 +1282,7 @@ internal suspend fun JoinedRoom.watchAvatarData() = info().let { roomInfo ->
     }
 }
 
-private suspend fun JoinedRoom.watchAvatarUri(): String? = watchAvatarData().url?.mxcToHttpThumbnail(64)
+private suspend fun BaseRoom.watchAvatarUri(): String? = watchAvatarData().url?.mxcToHttpThumbnail(64)
 
 private fun Bitmap.toPngByteArray(): ByteArray = ByteArrayOutputStream().use { output ->
     compress(CompressFormat.PNG, 100, output)
